@@ -1,7 +1,7 @@
 ---
 id: 20261124-0104-prune-unused-cron
 title: 쓰지 않는 크롤링 스크립트·워크플로 정리
-status: doing
+status: done
 priority: low
 created: 2026-11-24
 external:
@@ -79,10 +79,10 @@ external:
 ## 완료 조건
 
 - [x] 스크립트·워크플로별 유지 / 보관 / 삭제 목록 확정 (사용자 확인)
-- [ ] 삭제·보관 대상의 `package.json` 스크립트, 워크플로, import 참조 정리
+- [x] 삭제·보관 대상의 `package.json` 스크립트, 워크플로, import 참조 정리
 - [x] 보관 폴더를 tsconfig·eslint·vitest 대상에서 제외
-- [ ] `packages/crawling/CLAUDE.md`의 스크립트 목록 갱신
-- [ ] `pnpm --filter crawling lint`, 타입 체크, `test` 통과
+- [x] `packages/crawling/CLAUDE.md`의 스크립트 목록 갱신
+- [x] `pnpm --filter crawling lint`, 타입 체크, `test` 통과
 
 ## 로그
 
@@ -90,3 +90,4 @@ external:
 - 2026-12-15: 유지/보관/삭제 목록 확정. 일회성 스크립트 5종 삭제, `@repo/open-api` 의존성 제거
 - 2026-12-15: `crawlAllTJSongByNumber`·`removeDeadTjSongs`를 `src/_archive/`로 옮기고 `tj-all-number`·`remove-dead-songs` 스크립트, `crawl_tj_all_number.yml` 제거. tsconfig `exclude`·eslint `ignores`에 추가(vitest는 `*.test.ts`만 잡아 따로 설정 불필요)
 - 2026-12-15: 커밋돼 있던 실행 로그 4종(`tjAllNumberLog.txt`, `tjAllNumberProgress.json`, `tjBadgeErrors.txt`, `deadSongsRemoved.json`) 삭제 후 `.gitignore`에 추가. `assets/.gitkeep`으로 폴더 유지(`appendFileSync`는 폴더가 없으면 실패). 아티팩트 업로드는 `if-no-files-found: ignore`라 영향 없음
+- 2026-12-15: `packages/crawling/CLAUDE.md` 스크립트 목록·`_archive` 설명 갱신. lint(0 errors), `tsc --noEmit`, vitest 19건 통과. 완료
