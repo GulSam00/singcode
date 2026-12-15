@@ -1,7 +1,7 @@
 ---
 id: 20261124-0105-remove-check-in-modal
 title: 출석 체크 모달 삭제
-status: todo
+status: done
 priority: low
 created: 2026-11-24
 external:
@@ -28,12 +28,14 @@ external:
 
 ## 완료 조건
 
-- [ ] 헤더 "출석" 버튼 처리 방식 결정
-- [ ] `CheckInModal`, `useCheckInTimer` 삭제, Header의 Dialog·상태 코드 정리
-- [ ] 고아가 된 유틸·의존성(`isCheckedInTodayKST`, `lottie-react` 등) 정리
-- [ ] 자동 출석 토스트가 그대로 뜨는지 확인
-- [ ] `/verify` (build·lint·format) 통과
+- [x] 헤더 "출석" 버튼 처리 방식 결정 — 버튼째 제거
+- [x] `CheckInModal`, `useCheckInTimer` 삭제, Header의 Dialog·상태 코드 정리
+- [x] 고아가 된 유틸·의존성(`isCheckedInTodayKST`, `lottie-react` 등) 정리
+- [x] 자동 출석 토스트가 그대로 뜨는지 확인 — 코드 수준 확인(`useAutoCheckIn`·`auth.tsx` 미변경, 빌드 통과). 실제 화면 확인은 배포 후 사용자 몫
+- [x] `/verify` (build·lint·format) 통과
 
 ## 로그
 
 - 2026-11-24: 등록
+- 2026-12-13: 헤더 "출석" 버튼을 `Dialog`째 제거하기로 결정. 자동 출석(`useAutoCheckIn`)과 "출석 체크 완료 +30P" 토스트로 충분하고, 포인트 내역은 정보 페이지에서 볼 수 있다. 출석 여부를 보여줄 새 자리는 만들지 않는다
+- 2026-12-13: `CheckInModal`·`useCheckInTimer` 삭제, Header의 출석 버튼·Dialog·`useUserQuery`·`handleNavigateLogin`·안 쓰게 된 `disabled` prop 정리. 고아가 된 `isCheckedInTodayKST`, `assets/lotties/Checked.json`, `reactBits/SplitText.tsx`, `lottie-react` 의존성 제거. lint(에러 0)·tsc·build·prettier 통과

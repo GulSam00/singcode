@@ -1,37 +1,25 @@
 'use client';
 
-import { CalendarCheck, MessageCircleQuestion, Moon, Sun } from 'lucide-react';
+import { MessageCircleQuestion, Moon, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { useUserQuery } from '@/queries/userQuery';
-import { isCheckedInTodayKST } from '@/utils/kst';
 
 import Sidebar from './Sidebar';
-import CheckInModal from './components/CheckInModal';
 
-type ExpandedButton = 'theme' | 'checkin' | 'contact' | null;
+type ExpandedButton = 'theme' | 'contact' | null;
 
 interface ExpandableButtonProps {
   buttonKey: ExpandedButton;
   expanded: ExpandedButton;
   label: string;
   icon: ReactNode;
-  disabled?: boolean;
   onClick: () => void;
 }
 
-function ExpandableButton({
-  buttonKey,
-  expanded,
-  label,
-  icon,
-  disabled,
-  onClick,
-}: ExpandableButtonProps) {
+function ExpandableButton({ buttonKey, expanded, label, icon, onClick }: ExpandableButtonProps) {
   const isExpanded = expanded === buttonKey;
 
   return (
@@ -39,7 +27,6 @@ function ExpandableButton({
       variant="outline"
       size={isExpanded ? 'default' : 'icon'}
       className="dark:hover:bg-primary dark:hover:text-primary-foreground transition-all"
-      disabled={disabled}
       onClick={onClick}
     >
       {icon}
@@ -49,27 +36,15 @@ function ExpandableButton({
 }
 
 export default function Header() {
-  const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<ExpandedButton>(null);
   const { theme, setTheme } = useTheme();
   const headerRef = useRef<HTMLDivElement>(null);
 
   const router = useRouter();
 
-  const { data: user, isLoading } = useUserQuery();
-
-  // 출석은 앱 진입 시 자동으로 된다(useAutoCheckIn). 여기서는 서버가 준 last_check_in을 KST로 읽어 상태만 보여준다.
-  const lastCheckIn = user?.last_check_in ?? null;
-  const isCheckedIn = isCheckedInTodayKST(lastCheckIn);
-
   const handleClickContact = () => {
     const contactUrl = 'https://walla.my/survey/K79c5bC6alDqc1qiaaES';
     window.open(contactUrl, '_blank');
-  };
-
-  const handleNavigateLogin = () => {
-    router.push('/login');
-    setOpen(false);
   };
 
   const handleExpandableClick = (key: ExpandedButton, action: () => void) => {
@@ -114,25 +89,6 @@ export default function Header() {
             handleExpandableClick('theme', () => setTheme(theme === 'dark' ? 'light' : 'dark'))
           }
         />
-
-        <ExpandableButton
-          buttonKey="checkin"
-          expanded={expanded}
-          label="출석"
-          icon={<CalendarCheck className="h-4 w-4" />}
-          disabled={isLoading}
-          onClick={() => handleExpandableClick('checkin', () => setOpen(true))}
-        />
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent>
-            <CheckInModal
-              lastCheckIn={lastCheckIn}
-              isCheckedIn={isCheckedIn}
-              isLogin={!!user}
-              handleNavigateLogin={handleNavigateLogin}
-            />
-          </DialogContent>
-        </Dialog>
 
         <ExpandableButton
           buttonKey="contact"
