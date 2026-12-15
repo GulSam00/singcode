@@ -1,3 +1,15 @@
+// [보관] 2026-12-15 src/cron에서 옮김 (docs/issues/20261124-0104-prune-unused-cron.md)
+// TJ 번호 1~99999 전수 크롤링. 2026년 전 대역을 한 번 돌렸고, 평소에는 recent-tj·tj-badges가
+// 신곡과 뱃지를 채우므로 DB가 크게 어긋났을 때만 쓰는 복구용이라 package.json 스크립트와
+// 수동 워크플로(crawl_tj_all_number.yml)를 뗐다. 워크플로는 1만 단위 matrix로 나눠 돌렸다(git 기록 참고).
+//
+// 손으로 돌릴 때 (packages/crawling/ 에서, .env에 SUPABASE_URL·SUPABASE_KEY 필요):
+//   START_NUMBER=1 END_NUMBER=10000 pnpm exec tsx src/_archive/crawlAllTJSongByNumber.ts
+//   옵션: TJ_CONCURRENCY(기본 5), TJ_DRY_RUN=true, TJ_RESET_PROGRESS=true
+//   진행 상태는 src/assets/tjAllNumberProgress.json, 변경 내역은 src/assets/tjAllNumberLog.txt (둘 다 gitignore)
+//
+// src/_archive는 lint·타입 체크 대상이 아니라서 import하는 헬퍼가 바뀌어도 알려주지 않는다.
+// 다시 쓰기 전에 `pnpm exec tsc --noEmit`이 통과하는지(임시로 include해서) 먼저 확인할 것.
 import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';

@@ -80,7 +80,7 @@ external:
 
 - [x] 스크립트·워크플로별 유지 / 보관 / 삭제 목록 확정 (사용자 확인)
 - [ ] 삭제·보관 대상의 `package.json` 스크립트, 워크플로, import 참조 정리
-- [ ] 보관 폴더를 tsconfig·eslint·vitest 대상에서 제외
+- [x] 보관 폴더를 tsconfig·eslint·vitest 대상에서 제외
 - [ ] `packages/crawling/CLAUDE.md`의 스크립트 목록 갱신
 - [ ] `pnpm --filter crawling lint`, 타입 체크, `test` 통과
 
@@ -88,3 +88,4 @@ external:
 
 - 2026-11-24: 등록
 - 2026-12-15: 유지/보관/삭제 목록 확정. 일회성 스크립트 5종 삭제, `@repo/open-api` 의존성 제거
+- 2026-12-15: `crawlAllTJSongByNumber`·`removeDeadTjSongs`를 `src/_archive/`로 옮기고 `tj-all-number`·`remove-dead-songs` 스크립트, `crawl_tj_all_number.yml` 제거. tsconfig `exclude`·eslint `ignores`에 추가(vitest는 `*.test.ts`만 잡아 따로 설정 불필요)
