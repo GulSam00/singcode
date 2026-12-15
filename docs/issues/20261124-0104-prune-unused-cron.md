@@ -89,3 +89,4 @@ external:
 - 2026-11-24: 등록
 - 2026-12-15: 유지/보관/삭제 목록 확정. 일회성 스크립트 5종 삭제, `@repo/open-api` 의존성 제거
 - 2026-12-15: `crawlAllTJSongByNumber`·`removeDeadTjSongs`를 `src/_archive/`로 옮기고 `tj-all-number`·`remove-dead-songs` 스크립트, `crawl_tj_all_number.yml` 제거. tsconfig `exclude`·eslint `ignores`에 추가(vitest는 `*.test.ts`만 잡아 따로 설정 불필요)
+- 2026-12-15: 커밋돼 있던 실행 로그 4종(`tjAllNumberLog.txt`, `tjAllNumberProgress.json`, `tjBadgeErrors.txt`, `deadSongsRemoved.json`) 삭제 후 `.gitignore`에 추가. `assets/.gitkeep`으로 폴더 유지(`appendFileSync`는 폴더가 없으면 실패). 아티팩트 업로드는 `if-no-files-found: ignore`라 영향 없음
