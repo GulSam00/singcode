@@ -1,7 +1,7 @@
 ---
 id: 20261124-0104-prune-unused-cron
 title: 쓰지 않는 크롤링 스크립트·워크플로 정리
-status: todo
+status: doing
 priority: low
 created: 2026-11-24
 external:
@@ -18,15 +18,15 @@ external:
 
 **예약 실행 워크플로 (7개)**
 
-| 워크플로 | 주기 | 스크립트 |
-| --- | --- | --- |
-| `crawl_recent_tj` | 매일 23:00 KST | `recent-tj`, `tj-badges` |
-| `update_ky_youtube` | 매일 23:00 KST | `ky-youtube` |
-| `verify_ky_youtube` | 매주 월 23:00 KST | `ky-verify` |
-| `translation_jpn` | 매일 19:00 KST | `trans-jpn` |
-| `finalize_artist_of_month` | 매일 00:10 KST | `finalize-artist`, `backfill-artist-images` |
-| `backfill_artists` | 매월 1일 10:00 KST | `backfill-artists` |
-| `crawl_tj_chart` | 매월 1일 10:00 KST | `tj-chart` |
+| 워크플로                   | 주기               | 스크립트                                    |
+| -------------------------- | ------------------ | ------------------------------------------- |
+| `crawl_recent_tj`          | 매일 23:00 KST     | `recent-tj`, `tj-badges`                    |
+| `update_ky_youtube`        | 매일 23:00 KST     | `ky-youtube`                                |
+| `verify_ky_youtube`        | 매주 월 23:00 KST  | `ky-verify`                                 |
+| `translation_jpn`          | 매일 19:00 KST     | `trans-jpn`                                 |
+| `finalize_artist_of_month` | 매일 00:10 KST     | `finalize-artist`, `backfill-artist-images` |
+| `backfill_artists`         | 매월 1일 10:00 KST | `backfill-artists`                          |
+| `crawl_tj_chart`           | 매월 1일 10:00 KST | `tj-chart`                                  |
 
 **수동 실행만 있는 워크플로**: `crawl_tj_all_number` (`tj-all-number`)
 
@@ -43,9 +43,42 @@ external:
 - 그대로 둔다: 예약 워크플로가 부르는 것, 앞으로 쓸 계획이 있는 것(`ig-recent-images`는 `20261026-2310` 게시 스크립트가 사용 예정)
 - `finalize_artist_of_month`가 매일 도는 이유(월 경계 처리)를 확인하고, 매일일 필요가 없으면 주기를 줄인다
 
+### 확정 목록 (2026-12-15 사용자 확인)
+
+경로는 `packages/crawling/src/` 기준.
+
+**삭제** (git 기록에 남는다)
+
+| 대상                                                                                         | 이유                                                       |
+| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `postAllOpenSongs.ts` + `assets/allOpenprogress.json`, `assets/allOpenAlphaProgress.json`    | 초기 DB 구축(open API 음절 순회). 일회성                   |
+| `postByRelease.ts`                                                                           | 초기 DB 구축(발매월 2007~2025 순회). 일회성                |
+| `crawling/crawlTJSongByNumber.ts`                                                            | 참조 없는 헬퍼                                             |
+| `cron/crawlTjChartBackfill.ts` + `tj-chart-backfill` + `assets/tjChartBackfillUnmatched.txt` | 2025-01~2026-07 백필 완료. 이후는 매월 `tj-chart`가 채운다 |
+| `findKYByOpen.ts` + `ky-open`                                                                | 금영 open API 조회. YouTube 기반 `ky-youtube`로 대체됨     |
+
+`findKYByOpen`·`postAllOpenSongs`·`postByRelease`가 사라지면서 `@repo/open-api` 의존성도 뺐다.
+
+**보관** (`src/_archive/`, lint·타입 체크 제외, 손으로만 실행)
+
+| 대상                                                            | 끊은 참조                                                    |
+| --------------------------------------------------------------- | ------------------------------------------------------------ |
+| `cron/crawlAllTJSongByNumber.ts` (TJ 번호 1~99999 전수, 복구용) | `tj-all-number` 스크립트, `crawl_tj_all_number.yml` 워크플로 |
+| `cron/removeDeadTjSongs.ts` (사라진 TJ 곡 정리, 기본 미리보기)  | `remove-dead-songs` 스크립트                                 |
+
+**유지**: 예약 워크플로 7개와 그 스크립트(`recent-tj`, `tj-badges`, `ky-youtube`, `ky-verify`, `trans-jpn`,
+`finalize-artist`, `backfill-artist-images`, `backfill-artists`, `tj-chart`), `ky-update`, `ig-recent-images`와 `src/instagram/*`.
+워크플로 주기는 바꾸지 않는다.
+
+`finalize_artist_of_month`가 매일 도는 건 의도한 것이다. 확정이 멱등이라 여러 번 돌아도 결과가 같고,
+1일 실행이 GitHub Actions 지연·실패로 밀리거나 빠져도 다음 날 실행이 메워준다. 주기를 줄이지 않는다.
+
+**실행 로그**: 커밋돼 있던 `assets/tjAllNumberLog.txt`, `assets/tjAllNumberProgress.json`, `assets/tjBadgeErrors.txt`,
+`assets/deadSongsRemoved.json`을 지우고 `.gitignore`로 다시 커밋되지 않게 한다.
+
 ## 완료 조건
 
-- [ ] 스크립트·워크플로별 유지 / 보관 / 삭제 목록 확정 (사용자 확인)
+- [x] 스크립트·워크플로별 유지 / 보관 / 삭제 목록 확정 (사용자 확인)
 - [ ] 삭제·보관 대상의 `package.json` 스크립트, 워크플로, import 참조 정리
 - [ ] 보관 폴더를 tsconfig·eslint·vitest 대상에서 제외
 - [ ] `packages/crawling/CLAUDE.md`의 스크립트 목록 갱신
@@ -54,3 +87,4 @@ external:
 ## 로그
 
 - 2026-11-24: 등록
+- 2026-12-15: 유지/보관/삭제 목록 확정. 일회성 스크립트 5종 삭제, `@repo/open-api` 의존성 제거

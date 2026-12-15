@@ -7,7 +7,6 @@
     ".": "./src/index.js"
   },
   "scripts": {
-    "ky-open": "tsx src/findKYByOpen.ts",
     "ky-youtube": "tsx src/cron/crawlYoutube.ts",
     "ky-verify": "tsx src/cron/crawlYoutubeVerify.ts",
     "ky-update": "pnpm run ky-youtube & pnpm run ky-verify",
@@ -17,7 +16,6 @@
     "tj-badges": "tsx src/cron/crawlTjBadges.ts",
     "remove-dead-songs": "tsx src/cron/removeDeadTjSongs.ts",
     "tj-chart": "tsx src/cron/crawlTjChart.ts",
-    "tj-chart-backfill": "tsx src/cron/crawlTjChartBackfill.ts",
     "backfill-artists": "tsx src/cron/backfillArtists.ts",
     "backfill-artist-images": "tsx src/cron/backfillArtistImages.ts",
     "finalize-artist": "tsx src/cron/finalizeArtistOfMonth.ts",
@@ -28,7 +26,6 @@
   },
   "dependencies": {
     "@repo/constants": "workspace:*",
-    "@repo/open-api": "workspace:*",
     "@supabase/supabase-js": "^2.49.1",
     "axios": "^1.5.0",
     "cheerio": "^1.0.0",

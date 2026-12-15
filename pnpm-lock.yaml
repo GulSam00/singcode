@@ -266,9 +266,6 @@ importers:
       '@repo/constants':
         specifier: workspace:*
         version: link:../constants
-      '@repo/open-api':
-        specifier: workspace:*
-        version: link:../open-api
       '@supabase/supabase-js':
         specifier: ^2.49.1
         version: 2.89.0
