@@ -61,10 +61,13 @@ external:
 
 **보관** (`src/_archive/`, lint·타입 체크 제외, 손으로만 실행)
 
-| 대상                                                            | 끊은 참조                                                    |
-| --------------------------------------------------------------- | ------------------------------------------------------------ |
-| `cron/crawlAllTJSongByNumber.ts` (TJ 번호 1~99999 전수, 복구용) | `tj-all-number` 스크립트, `crawl_tj_all_number.yml` 워크플로 |
-| `cron/removeDeadTjSongs.ts` (사라진 TJ 곡 정리, 기본 미리보기)  | `remove-dead-songs` 스크립트                                 |
+| 대상                                                           | 끊은 참조                    |
+| -------------------------------------------------------------- | ---------------------------- |
+| `cron/removeDeadTjSongs.ts` (사라진 TJ 곡 정리, 기본 미리보기) | `remove-dead-songs` 스크립트 |
+
+`crawlAllTJSongByNumber.ts`(TJ 번호 전수)는 처음에 보관으로 옮겼다가 되살렸다. `recent-tj`는 실행 시점의
+최신곡 페이지만 보므로, 크롤링이 멈춘 기간(예: 2026-11-05~22 Actions 중단)에 페이지에서 내려간 신곡은
+번호 전수 크롤링으로만 메울 수 있다. `tj-all-number` 스크립트와 수동 워크플로 `crawl_tj_all_number.yml`을 그대로 둔다.
 
 **유지**: 예약 워크플로 7개와 그 스크립트(`recent-tj`, `tj-badges`, `ky-youtube`, `ky-verify`, `trans-jpn`,
 `finalize-artist`, `backfill-artist-images`, `backfill-artists`, `tj-chart`), `ky-update`, `ig-recent-images`와 `src/instagram/*`.
@@ -91,3 +94,4 @@ external:
 - 2026-12-15: `crawlAllTJSongByNumber`·`removeDeadTjSongs`를 `src/_archive/`로 옮기고 `tj-all-number`·`remove-dead-songs` 스크립트, `crawl_tj_all_number.yml` 제거. tsconfig `exclude`·eslint `ignores`에 추가(vitest는 `*.test.ts`만 잡아 따로 설정 불필요)
 - 2026-12-15: 커밋돼 있던 실행 로그 4종(`tjAllNumberLog.txt`, `tjAllNumberProgress.json`, `tjBadgeErrors.txt`, `deadSongsRemoved.json`) 삭제 후 `.gitignore`에 추가. `assets/.gitkeep`으로 폴더 유지(`appendFileSync`는 폴더가 없으면 실패). 아티팩트 업로드는 `if-no-files-found: ignore`라 영향 없음
 - 2026-12-15: `packages/crawling/CLAUDE.md` 스크립트 목록·`_archive` 설명 갱신. lint(0 errors), `tsc --noEmit`, vitest 19건 통과. 완료
+- 2026-12-15: 사용자 요청으로 `crawlAllTJSongByNumber`를 `src/cron/`으로 되돌리고 `tj-all-number` 스크립트·`crawl_tj_all_number.yml` 복구. 누락 신곡 복구 수단이 이것뿐이라서. 진행 파일이 gitignore돼 매 실행이 구간 처음부터 돈다

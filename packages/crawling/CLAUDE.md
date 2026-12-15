@@ -13,6 +13,7 @@ pnpm ky-youtube        # YouTube 크롤링으로 KY 번호 수집 + AI 검증
 pnpm ky-verify         # 기존 KY 번호의 실제 존재 여부 재검증 (체크포인트 지원)
 pnpm ky-update         # ky-youtube + ky-verify 병렬 실행
 pnpm recent-tj         # TJ 최신곡 크롤링
+pnpm tj-all-number     # TJ 번호 구간 전수 크롤링 (START_NUMBER~END_NUMBER, 누락 신곡 복구용)
 pnpm tj-badges         # TJ 반주 버전 뱃지(MV/MR/LV/60) 수집 (badges가 null인 곡만)
 pnpm tj-chart          # TJ 공식 차트(TOP100) 전월분 수집
 pnpm backfill-artists  # songs.artist에서 artists 마스터 테이블 백필
@@ -33,10 +34,9 @@ pnpm format            # Prettier 포맷
 
 지금은 돌리지 않지만 복구용으로 남겨둔 스크립트. `package.json` 스크립트와 워크플로가 없고, tsconfig `exclude`·eslint `ignores`에 들어 있어 **lint·타입 체크를 받지 않는다**(import하는 헬퍼가 바뀌어도 깨진 줄 모른다). 쓰기 전에 파일 상단 주석의 실행 방법을 보고, 임시로 include해 `tsc --noEmit`부터 확인한다. 실행은 `packages/crawling/`에서 `pnpm exec tsx src/_archive/<파일>.ts`.
 
-| 파일                        | 용도                                                                                 |
-| --------------------------- | ------------------------------------------------------------------------------------ |
-| `crawlAllTJSongByNumber.ts` | TJ 번호 구간(`START_NUMBER`~`END_NUMBER`) 전수 크롤링. 신곡 추가·제목/가수·뱃지 갱신 |
-| `removeDeadTjSongs.ts`      | TJ에서 사라진 번호의 곡 정리 (기본 미리보기, `DEAD_SONGS_APPLY=true`로 실제 삭제)    |
+| 파일                   | 용도                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `removeDeadTjSongs.ts` | TJ에서 사라진 번호의 곡 정리 (기본 미리보기, `DEAD_SONGS_APPLY=true`로 실제 삭제) |
 
 일회성으로 끝난 스크립트(초기 DB 구축 `postAllOpenSongs`·`postByRelease`, 금영 open API 조회 `findKYByOpen`, 차트 백필 `crawlTjChartBackfill`)는 지웠다. 필요하면 git 기록에서 꺼낸다.
 
@@ -207,6 +207,8 @@ IG_FROM_MANIFEST=out/instagram/2026-10-08/manifest.json pnpm ig-recent-images
 | `verify_ky_youtube.yml`        | 매주 월요일 14:00 | `pnpm ky-verify`                                       |
 | `finalize_artist_of_month.yml` | 매일 15:10        | `pnpm finalize-artist` + `pnpm backfill-artist-images` |
 
-모든 워크플로우는 스케줄 + `workflow_dispatch`(수동) 양쪽으로 실행 가능하다. 번호 전수 크롤링용 `crawl_tj_all_number.yml`(수동 전용, matrix 분할)은 스크립트를 `_archive`로 옮기면서 지웠다.
+모든 워크플로우는 스케줄 + `workflow_dispatch`(수동) 양쪽으로 실행 가능하다.
+
+`crawl_tj_all_number.yml`은 **수동 전용**이다(`pnpm tj-all-number`, 1만 단위 10구간 matrix). `recent-tj`는 실행 시점의 최신곡 페이지만 보므로, Actions가 멈췄던 기간처럼 페이지에서 내려간 신곡은 이 워크플로로만 메울 수 있다. 진행 파일은 러너에만 남아 매 실행이 구간 처음부터 돈다.
 
 `finalize_artist_of_month.yml`이 매일 도는 건 의도한 것이다. 확정이 멱등이라 여러 번 돌아도 결과가 같고, 1일 실행이 밀리거나 빠져도 다음 날 실행이 메운다.
