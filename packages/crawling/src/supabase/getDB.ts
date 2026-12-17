@@ -4,6 +4,8 @@ import {
   ArtistBackfillSongRow,
   ArtistImageTarget,
   JpopTranslationTarget,
+  KyCrawlTarget,
+  KyVerifyTarget,
   TransSong,
 } from '@/types';
 import { containsJapanese } from '@/utils/parseString';
@@ -40,56 +42,43 @@ export async function getSongsJpnDB() {
   return hasJapaneseData;
 }
 
-export async function getSongsKyNullDB(max: number = 100000) {
-  const supabase = getClient();
-
-  const { data, error } = await supabase
-    .from('songs')
-    .select('id, title, artist, num_tj, num_ky')
-    .is('num_ky', null) // num_ky가 null인 데이터만 가져옴
-    .order('created_at', { ascending: false }) // 최근 생성한 데이터 순으로 정렬 (getSongsKyNotNullDB 동시 호출 시 충돌을 피하기 위함)
-    .limit(max); // Supabase 쿼리 안에서의 한계를 넘을 수는 없음
-
-  if (error) throw error;
-
-  return data;
+export interface KyCrawlTargetOptions {
+  limit: number;
+  recentDays: number;
+  retryDays: number;
+  maxTries: number;
 }
 
-export async function getSongsKyNotNullDB(max: number = 100000) {
+/**
+ * 금영 번호 수집 대상. 고르는 규칙은 DB 함수 `get_ky_crawl_targets`(apps/web/ky-invalid-retry.sql)에 있다.
+ * num_ky가 비어 있고, 실패 목록에 없거나(첫 시도) 최근 곡이면서 재시도 간격·횟수 조건을 만족하는 곡을 최신순으로.
+ * 예전처럼 songs와 invalid_ky_songs를 통째로 받아 메모리에서 거르면 PostgREST 1,000행 제한에 잘린다.
+ */
+export async function getKyCrawlTargetsDB(options: KyCrawlTargetOptions): Promise<KyCrawlTarget[]> {
   const supabase = getClient();
 
-  const { data, error } = await supabase
-    .from('songs')
-    .select('id, title, artist, num_tj, num_ky')
-    .not('num_ky', 'is', null) // num_ky가 null이 아닌 데이터만 가져옴
-    .order('updated_at', { ascending: true })
-    .limit(max); // Supabase 쿼리 안에서의 한계를 넘을 수는 없음
+  const { data, error } = await supabase.rpc('get_ky_crawl_targets', {
+    p_limit: options.limit,
+    p_recent_days: options.recentDays,
+    p_retry_days: options.retryDays,
+    p_max_tries: options.maxTries,
+  });
 
   if (error) throw error;
 
-  return data;
+  // 생성된 DB 타입이 없어 rpc 결과는 any다. 반환 열은 SQL 함수의 returns table과 맞춘다.
+  return (data ?? []) as KyCrawlTarget[];
 }
 
-export async function getInvalidKYSongsDB(): Promise<
-  { id: string; title: string; artist: string }[]
-> {
+/** 금영 번호 검증 대상. num_ky가 있고 verify_ky_songs에 없는 곡 (`get_ky_verify_targets`). */
+export async function getKyVerifyTargetsDB(limit: number): Promise<KyVerifyTarget[]> {
   const supabase = getClient();
 
-  const { data, error } = await supabase.from('invalid_ky_songs').select('*');
+  const { data, error } = await supabase.rpc('get_ky_verify_targets', { p_limit: limit });
 
   if (error) throw error;
 
-  return data;
-}
-
-export async function getVerifyKySongsDB(): Promise<Set<string>> {
-  const supabase = getClient();
-
-  const { data, error } = await supabase.from('verify_ky_songs').select('id');
-
-  if (error) throw error;
-
-  return new Set(data.map(row => row.id));
+  return (data ?? []) as KyVerifyTarget[];
 }
 
 export async function getSongsAllDB(max: number = 100000) {

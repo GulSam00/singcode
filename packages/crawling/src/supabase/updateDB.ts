@@ -105,3 +105,16 @@ export const updateSongKoTranslationDB = async (
   }
   return true;
 };
+
+/** 곡 하나의 금영 번호를 바꾼다(null이면 지움). 실패하면 false. */
+export const updateSongKyNumDB = async (id: string, numKy: string | null): Promise<boolean> => {
+  const supabase = getClient();
+
+  const { error } = await supabase.from('songs').update({ num_ky: numKy }).eq('id', id);
+
+  if (error) {
+    console.error('updateSongKyNumDB error:', id, error);
+    return false;
+  }
+  return true;
+};

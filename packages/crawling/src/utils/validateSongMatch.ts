@@ -10,6 +10,7 @@ const client = new OpenAI({
 /**
  * AI를 활용해 두 (제목, 아티스트) 쌍이 같은 곡인지 판단한다.
  * 표기 차이(띄어쓰기, 영문/한글 혼용, 특수문자 등)는 같은 곡으로 허용한다.
+ * API 오류나 응답 형식 오류는 false가 아니라 예외로 던진다.
  */
 export const validateSongMatch = async (
   inputTitle: string,
@@ -46,13 +47,19 @@ export const validateSongMatch = async (
     temperature: 0,
   });
 
-  const content = response.choices[0].message.content;
-  if (!content) return false;
+  // 응답이 비었거나 형식이 깨진 경우를 "불일치"로 돌려주면 검증 배치가 맞는 번호를 지운다.
+  // 판정을 못 한 것이므로 예외로 올려 호출부가 건너뛰게 한다.
+  const content = response.choices[0]?.message.content;
+  if (!content) throw new Error('validateSongMatch: 빈 응답');
 
-  try {
-    const result = JSON.parse(content);
-    return result.isValid === true;
-  } catch {
-    return false;
+  const result: unknown = JSON.parse(content);
+  if (
+    typeof result !== 'object' ||
+    result === null ||
+    !('isValid' in result) ||
+    typeof result.isValid !== 'boolean'
+  ) {
+    throw new Error(`validateSongMatch: 예상하지 못한 응답 ${content}`);
   }
+  return result.isValid;
 };

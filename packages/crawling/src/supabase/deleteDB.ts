@@ -34,3 +34,16 @@ export async function deleteKyLogsBySongIdsDB(songIds: string[]) {
 export async function deleteSongsByIdsDB(songIds: string[]) {
   return deleteByIds('songs', 'id', songIds);
 }
+
+/** 금영 번호를 찾은 곡을 실패 목록에서 뺀다. 없는 행이면 아무 일도 하지 않는다. */
+export async function deleteInvalidKYSongDB(id: string): Promise<boolean> {
+  const supabase = getClient();
+
+  const { error } = await supabase.from('invalid_ky_songs').delete().eq('id', id);
+
+  if (error) {
+    console.error('deleteInvalidKYSongDB error:', id, error);
+    return false;
+  }
+  return true;
+}
