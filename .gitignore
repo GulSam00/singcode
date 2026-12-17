@@ -40,6 +40,11 @@ yarn-error.log*
 
 # Crawling
 **/log/*.txt
+# 크롤링 실행 중에 생기는 로그·진행 상태. 워크플로는 실행 후 아티팩트로 올린다.
+packages/crawling/src/assets/tjBadgeErrors.txt
+packages/crawling/src/assets/tjAllNumberLog.txt
+packages/crawling/src/assets/tjAllNumberProgress.json
+packages/crawling/src/assets/deadSongsRemoved*.json
 
 
 .cursorrules

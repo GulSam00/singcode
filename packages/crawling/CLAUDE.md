@@ -9,16 +9,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-pnpm ky-open           # Open API(금영)로 KY 번호 수집
 pnpm ky-youtube        # YouTube 크롤링으로 KY 번호 수집 + AI 검증
 pnpm ky-verify         # 기존 KY 번호의 실제 존재 여부 재검증 (체크포인트 지원)
 pnpm ky-update         # ky-youtube + ky-verify 병렬 실행
 pnpm recent-tj         # TJ 최신곡 크롤링
-pnpm tj-all-number     # TJ 번호 구간(START_NUMBER~END_NUMBER) 전수 크롤링
+pnpm tj-all-number     # TJ 번호 구간 전수 크롤링 (START_NUMBER~END_NUMBER, 누락 신곡 복구용)
 pnpm tj-badges         # TJ 반주 버전 뱃지(MV/MR/LV/60) 수집 (badges가 null인 곡만)
-pnpm remove-dead-songs # TJ에서 사라진 번호의 곡 정리 (기본 미리보기, DEAD_SONGS_APPLY=true로 실행)
 pnpm tj-chart          # TJ 공식 차트(TOP100) 전월분 수집
-pnpm tj-chart-backfill # TJ 공식 차트 과거 월 일괄 백필 (기간은 스크립트 상수로 지정)
 pnpm backfill-artists  # songs.artist에서 artists 마스터 테이블 백필
 pnpm backfill-artist-images # artists.image_url을 Deezer 공개 API로 채움 (키 불필요)
 pnpm finalize-artist   # 이달의 아티스트 월간 확정 (지난달 투표 집계 → 순위 저장)
@@ -30,6 +27,18 @@ pnpm format            # Prettier 포맷
 ```
 
 스크립트는 반드시 **`packages/crawling/`** 디렉토리에서 실행해야 한다. 로그 파일 및 assets 경로가 상대 경로 기준이기 때문.
+
+실행 중에 생기는 로그·진행 파일(`tjBadgeErrors.txt`, `tjAllNumberLog.txt`, `tjAllNumberProgress.json`, `deadSongsRemoved*.json`)은 루트 `.gitignore`로 커밋에서 뺀다. 스크립트가 `fs.appendFileSync`로 바로 쓰므로 `src/assets/` 폴더는 `.gitkeep`으로 유지한다.
+
+### 보관 스크립트 (`src/_archive/`)
+
+지금은 돌리지 않지만 복구용으로 남겨둔 스크립트. `package.json` 스크립트와 워크플로가 없고, tsconfig `exclude`·eslint `ignores`에 들어 있어 **lint·타입 체크를 받지 않는다**(import하는 헬퍼가 바뀌어도 깨진 줄 모른다). 쓰기 전에 파일 상단 주석의 실행 방법을 보고, 임시로 include해 `tsc --noEmit`부터 확인한다. 실행은 `packages/crawling/`에서 `pnpm exec tsx src/_archive/<파일>.ts`.
+
+| 파일                   | 용도                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `removeDeadTjSongs.ts` | TJ에서 사라진 번호의 곡 정리 (기본 미리보기, `DEAD_SONGS_APPLY=true`로 실제 삭제) |
+
+일회성으로 끝난 스크립트(초기 DB 구축 `postAllOpenSongs`·`postByRelease`, 금영 open API 조회 `findKYByOpen`, 차트 백필 `crawlTjChartBackfill`)는 지웠다. 필요하면 git 기록에서 꺼낸다.
 
 ## Environment Variables
 
@@ -91,14 +100,6 @@ crawlYoutubeVerify.ts (pnpm ky-verify)
 - 환경변수: `KY_CRAWL_LIMIT`(기본 500), `KY_VERIFY_LIMIT`(1000), `KY_RECENT_DAYS`(90), `KY_RETRY_DAYS`(7), `KY_MAX_TRIES`(5).
 - 처리한 곡이 모두 오류였거나 대상 조회 RPC가 실패하면 exit code 1로 끝난다(Actions 빨간불).
 
-**Open API 방식 (보조)**
-
-```
-findKYByOpen.ts
-  └─ @repo/open-api의 getSong()으로 금영 API 직접 조회
-  └─ 제목 + 아티스트 문자열 비교로 KY 번호 매칭
-```
-
 ### 핵심 패턴: 진행 상태 저장 (체크포인트)
 
 장시간 실행되는 스크립트가 중단됐을 때 재시작하면 처음부터 다시 하지 않도록, `src/assets/`에 텍스트 파일로 진행 상태를 기록한다.
@@ -134,16 +135,15 @@ TJ미디어 공식 API(`legacy/api/topAndHot100`)에서 월별/장르별 TOP100�
 
 ```
 crawlTjChart.ts (매달 1일, 전월 1개월분)
-crawlTjChartBackfill.ts (과거 월 일괄, 기간은 파일 상단 상수로 지정)
   └─ getSongsAllWithTjDB()        # num_tj 보유 곡 전체 조회
   └─ buildSongIdByNumTjMap()      # num_tj → song_id Map 구성
   └─ fetchTjChart(strType, ...)   # StrType 전체(12종) 순회 조회
   └─ matchChartRows()             # num_tj 매칭 → insert row / 미매칭 라인 분리
   └─ postTjChartRankingsDB()      # chart_rankings upsert (chart_month,type,rank 기준)
-  └─ 미매칭은 src/assets/tjChart(Backfill)Unmatched.txt 에 append
+  └─ 미매칭은 src/assets/tjChartUnmatched.txt 에 append
 ```
 
-`utils/tjChart.ts`가 조회·매칭·로깅 로직을 공유하고, 두 스크립트는 대상 기간 결정과 저장 시점만 다르다. `StrType` enum은 웹앱(`apps/web/src/types/tjChart.ts`)과 의도적으로 중복 정의되어 있으므로 장르를 추가·변경할 때 양쪽을 함께 수정해야 한다.
+조회·매칭·로깅 로직은 `utils/tjChart.ts`에 있다. 과거 월 일괄 백필(`crawlTjChartBackfill.ts`, 2025-01~2026-07)은 끝나서 지웠다. `StrType` enum은 웹앱(`apps/web/src/types/tjChart.ts`)과 의도적으로 중복 정의되어 있으므로 장르를 추가·변경할 때 양쪽을 함께 수정해야 한다.
 
 ### TJ 반주 버전 뱃지 파이프라인
 
@@ -173,7 +173,7 @@ crawlTjBadges.ts (pnpm tj-badges)
 
 `crawlRecentTJ`가 넣는 신곡도 `badges`가 `null`이므로, **`badges is null`만 보고 "TJ에서 사라진 곡"으로 판단하면 안 된다.** `crawl_recent_tj.yml`이 `recent-tj` 직후 `tj-badges`를 돌려 신곡 뱃지를 채운다.
 
-`removeDeadTjSongs.ts`는 후보를 `badges is null`로 추리되 **삭제 직전에 TJ로 다시 조회**한다. 살아 있으면 지우지 않고 뱃지를 채워주고, 조회 자체가 실패하면 건드리지 않는다. 재확인 전에 **차트에 오른 곡**(번호 검색에는 없어도 차트에는 오른다)과 **`num_ky` 보유 곡**(금영으로는 부를 수 있다)은 아예 제외한다.
+`_archive/removeDeadTjSongs.ts`(보관)는 후보를 `badges is null`로 추리되 **삭제 직전에 TJ로 다시 조회**한다. 살아 있으면 지우지 않고 뱃지를 채워주고, 조회 자체가 실패하면 건드리지 않는다. 재확인 전에 **차트에 오른 곡**(번호 검색에는 없어도 차트에는 오른다)과 **`num_ky` 보유 곡**(금영으로는 부를 수 있다)은 아예 제외한다.
 
 `songs`를 참조하는 `invalid_ky_songs` · `verify_ky_songs`를 먼저 지워야 FK 제약에 걸리지 않는다. `invalid_ky_songs`와 `verify_ky_songs`는 별도 `song_id` 컬럼 없이 PK인 `id`가 곧 `songs.id`다.
 
@@ -219,7 +219,10 @@ IG_FROM_MANIFEST=out/instagram/2026-10-08/manifest.json pnpm ig-recent-images
 | `crawl_tj_chart.yml`           | 매달 1일 01:00    | `pnpm tj-chart`                                        |
 | `update_ky_youtube.yml`        | 매일 14:00        | `pnpm ky-youtube`                                      |
 | `verify_ky_youtube.yml`        | 매주 월요일 14:00 | `pnpm ky-verify`                                       |
-| `crawl_tj_all_number.yml`      | 수동 전용         | `pnpm tj-all-number`                                   |
 | `finalize_artist_of_month.yml` | 매일 15:10        | `pnpm finalize-artist` + `pnpm backfill-artist-images` |
 
-`crawl_tj_all_number.yml`을 제외한 모든 워크플로우는 스케줄 + `workflow_dispatch`(수동) 양쪽으로 실행 가능하다. `crawl_tj_all_number.yml`은 번호 구간을 `matrix`로 병렬 분할해 수동으로만 실행한다.
+모든 워크플로우는 스케줄 + `workflow_dispatch`(수동) 양쪽으로 실행 가능하다.
+
+`crawl_tj_all_number.yml`은 **수동 전용**이다(`pnpm tj-all-number`, 1만 단위 10구간 matrix). `recent-tj`는 실행 시점의 최신곡 페이지만 보므로, Actions가 멈췄던 기간처럼 페이지에서 내려간 신곡은 이 워크플로로만 메울 수 있다. 진행 파일은 러너에만 남아 매 실행이 구간 처음부터 돈다.
+
+`finalize_artist_of_month.yml`이 매일 도는 건 의도한 것이다. 확정이 멱등이라 여러 번 돌아도 결과가 같고, 1일 실행이 밀리거나 빠져도 다음 날 실행이 메운다.
