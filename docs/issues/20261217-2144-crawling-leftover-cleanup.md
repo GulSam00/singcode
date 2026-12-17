@@ -1,0 +1,31 @@
+---
+id: 20261217-2144-crawling-leftover-cleanup
+title: 크롤링 패키지 잔여 정리 (커밋된 로그·안 쓰는 의존성·export)
+status: todo
+priority: low
+created: 2026-12-17
+external:
+---
+
+## 맥락
+
+`20261124-0104` 정리 후 남은 자잘한 것들이다. 동작은 바뀌지 않는다.
+
+- `packages/crawling/src/assets/`의 `artistBackfillLog.txt`, `artistFinalizeLog.txt`, `artistImageBackfillLog.txt`가 아직 git에 커밋돼 있다.
+  0104에서 다른 실행 로그를 뺀 것과 같은 이유로 `.gitignore` 대상이다.
+  워크플로는 이 파일을 커밋하지 않으므로 지금 저장소의 내용은 로컬 실행 때 남은 낡은 기록이다.
+  지우기 전에 어떤 워크플로가 artifact로 올리는지 확인한다.
+- 안 쓰는 devDependency: `ts-node`, `tsup` (스크립트는 모두 `tsx`로 돈다)
+- 안 쓰는 export: `getSongsJpnDB`, `getSongsAllDB`, `updateSongsJpnDB`, `parseJapaneseText`, `ArgList`, `ArtistNameSet`
+  (`src/_archive/removeDeadTjSongs.ts`가 쓰는 헬퍼는 남긴다)
+
+## 완료 조건
+
+- [ ] `artist*Log.txt` 3개 삭제 후 루트 `.gitignore` `# Crawling` 섹션에 추가
+- [ ] `ts-node`·`tsup` 제거 (lockfile 갱신, 무관한 패키지가 함께 올라가지 않게 확인)
+- [ ] 안 쓰는 export 제거 전 저장소 전체 참조 재확인
+- [ ] `pnpm --filter crawling lint`, `tsc --noEmit`, `test` 통과
+
+## 로그
+
+- 2026-12-17: 등록 (크롤링 검토 결과 묶음 4)
