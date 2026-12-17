@@ -104,6 +104,8 @@ SQL(컬럼·함수)을 운영 DB에 먼저 실행한 뒤 코드를 develop에 �
 - [x] 1,000행 제한을 넘는 조회를 페이지 단위(`range`)로 읽거나, 제외 조건을 DB 쿼리로 옮김
 - [x] `timeout: 0` 제거, 브라우저 정리를 `try/finally` + `await`로
 - [x] `packages/crawling/CLAUDE.md` 반영
+- [x] 운영 DB에 `apps/web/ky-invalid-retry.sql` 실행 (사용자)
+- [ ] develop 머지 후 첫 `ky-youtube`·`ky-verify` 실행이 초록불이고 처리 곡 수가 수십 곡 수준인지 확인
 
 ## 로그
 
@@ -116,3 +118,4 @@ SQL(컬럼·함수)을 운영 DB에 먼저 실행한 뒤 코드를 develop에 �
 - 2026-12-17: 대상 선정을 DB 함수로 이동 — `apps/web/ky-invalid-retry.sql`(컬럼 추가 + `get_ky_crawl_targets` + `get_ky_verify_targets`, service_role만 실행). 로컬 Postgres 16에서 문법·대상 선정·권한·재실행 확인. 배치 한도는 `KY_CRAWL_LIMIT`(500)·`KY_VERIFY_LIMIT`(1000), 재시도는 `KY_RECENT_DAYS`(90)·`KY_RETRY_DAYS`(7)·`KY_MAX_TRIES`(5). 전부 오류거나 RPC가 실패하면 exit code 1
 - 2026-12-17: `packages/crawling/CLAUDE.md` 금영 배치 섹션 갱신
 - 2026-12-17: 사용자 작업 대기: apps/web/ky-invalid-retry.sql 실행 후 develop 머지 (예약 워크플로가 develop 코드로 돌아 SQL이 먼저여야 함. 실행 뒤 파일 끝 확인 쿼리로 대상 수·권한 확인)
+- 2026-12-17: 운영 DB에 SQL 실행(사용자). 5-4 권한 확인: 두 함수 모두 anon·authenticated false, service_role true. 이제 develop 머지 가능
