@@ -41,11 +41,30 @@ Supabase API는 한 번에 최대 1,000행을 돌려주는데(코드 주석에�
 select (select count(*) from invalid_ky_songs) invalid, (select count(*) from verify_ky_songs) verified;
 ```
 
+**2026-12-17 확인 결과**: `invalid_ky_songs` 39,975건, `verify_ky_songs` 39,108건. 둘 다 1,000건을 크게 넘는다.
+
+- 수집 배치가 아는 실패 곡은 39,975건 중 약 1,000건(정렬 없이 잘림)뿐이라, 대상 1,000곡 대부분을 **매일 다시 검색**한다.
+  Actions 사용 시간(`20261120-0058`)의 유력한 원인이다.
+- 검증 배치도 같은 이유로 최근 1,000곡 대부분을 **매주 다시 검증**한다(페이지 로드 + AI 호출).
+- **함정**: 잘리는 1,000건은 정렬이 없어 대개 오래된 행이다. 그래서 최근에 실패한 신곡은 우연히 매일 재시도되고 있다.
+  1,000건 제한만 고치면 2번(영구 실패)이 그대로 드러나 신곡 금영 번호가 더 안 잡힌다. **재시도 정책과 함께 고쳐야 한다.**
+- 중복 행이 쌓였는지, 두 테이블에 함께 든 곡이 있는지 확인이 필요하다(아래 SQL).
+
+```sql
+select
+  (select count(*) - count(distinct id) from invalid_ky_songs) invalid_dup,
+  (select count(*) - count(distinct id) from verify_ky_songs) verified_dup,
+  (select count(*) from invalid_ky_songs i join verify_ky_songs v using (id)) both_tables,
+  (select count(*) from songs) songs_total,
+  (select count(*) from songs where num_ky is null) ky_null;
+```
+
 **기타**: `isValidKYExistNumber`가 `timeout: 0`으로 페이지를 열어 무한 대기할 수 있다. `crawlYoutubeVerify`는 `browser.close()`를 await하지 않는다.
 
 ## 완료 조건
 
-- [ ] 위 SQL로 `invalid_ky_songs`·`verify_ky_songs` 건수 확인 (사용자)
+- [x] 위 SQL로 `invalid_ky_songs`·`verify_ky_songs` 건수 확인 (사용자)
+- [ ] 중복·겹침 확인 SQL 실행 (사용자)
 - [ ] 페이지 로드 실패·타임아웃과 "결과 없음"을 구분. 로드 실패는 건너뛰기만 하고 DB를 건드리지 않음
 - [ ] 검증 배치는 "다른 곡이 확인됨"처럼 명확한 불일치일 때만 `num_ky`를 지움 (또는 지우지 않고 별도 표시)
 - [ ] `invalid_ky_songs`에 실패 시각을 두고 일정 기간(예: 30일) 뒤 재시도. 스키마 변경이라 SQL은 사용자 실행
@@ -56,3 +75,4 @@ select (select count(*) from invalid_ky_songs) invalid, (select count(*) from ve
 ## 로그
 
 - 2026-12-17: 등록 (크롤링 검토 결과 묶음 1)
+- 2026-12-17: 건수 확인 — invalid 39,975 / verified 39,108. 1,000행 제한에 걸려 매일·매주 재처리 중. 제한만 고치면 신곡 재시도가 사라지므로 재시도 정책과 묶어서 처리
