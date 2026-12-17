@@ -1,3 +1,15 @@
+// [보관] 2026-12-15 src/cron에서 옮김 (docs/issues/20261124-0104-prune-unused-cron.md)
+// TJ에서 사라진 번호를 가진 곡 정리. 한 번 돌려 정리를 마쳤고 주기적으로 돌릴 필요가 없어
+// package.json 스크립트(remove-dead-songs)를 뗐다. 신곡도 badges가 null이므로, 돌리기 전에
+// tj-badges로 뱃지를 먼저 채워 후보를 줄이는 게 좋다.
+//
+// 손으로 돌릴 때 (packages/crawling/ 에서, .env에 SUPABASE_URL·SUPABASE_KEY 필요):
+//   pnpm exec tsx src/_archive/removeDeadTjSongs.ts                         # 미리보기
+//   DEAD_SONGS_APPLY=true pnpm exec tsx src/_archive/removeDeadTjSongs.ts   # 실제 삭제
+//   백업은 src/assets/deadSongsRemoved-<시각>.json 에 남는다 (gitignore)
+//
+// src/_archive는 lint·타입 체크 대상이 아니라서 import하는 헬퍼가 바뀌어도 알려주지 않는다.
+// 다시 쓰기 전에 `pnpm exec tsc --noEmit`이 통과하는지(임시로 include해서) 먼저 확인할 것.
 import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
