@@ -103,7 +103,7 @@ SQL(컬럼·함수)을 운영 DB에 먼저 실행한 뒤 코드를 develop에 �
 - [x] `invalid_ky_songs`에 `last_tried_at`·`try_count` 추가, 최근 곡만 재시도 (위 결정). SQL 파일 작성, 실행은 사용자
 - [x] 1,000행 제한을 넘는 조회를 페이지 단위(`range`)로 읽거나, 제외 조건을 DB 쿼리로 옮김
 - [x] `timeout: 0` 제거, 브라우저 정리를 `try/finally` + `await`로
-- [ ] `packages/crawling/CLAUDE.md` 반영
+- [x] `packages/crawling/CLAUDE.md` 반영
 
 ## 로그
 
@@ -114,3 +114,5 @@ SQL(컬럼·함수)을 운영 DB에 먼저 실행한 뒤 코드를 develop에 �
 - 2026-12-17: 구현 — 조회 결과를 `found`/`not_found`/`match`/`mismatch`/`error` 판별 유니온으로 바꿈(`KyYoutubeSearchResult`, `KyNumberCheckResult`). `error`(타임아웃 30초·HTTP 오류·YouTube 동의/차단 화면·AI 판정 실패)는 두 배치 모두 DB를 건드리지 않음. `validateSongMatch`의 빈 응답·형식 오류도 "불일치"가 아니라 예외로 올림
 - 2026-12-17: 검증 배치에서 금영 검색 결과가 **비어 있는** 경우는 번호를 지우지 않고 로그만 남기고, 검증 목록에도 넣지 않아 다음 주에 다시 확인하도록 함. 빈 결과는 사이트 개편·부분 렌더링·차단 페이지와 구분할 수 없어 "다른 곡이 확인됨"만 지우는 쪽이 안전하다고 판단. 이런 곡이 계속 남으면 로그(`KY 검색 결과 없음 → 번호 유지`)로 따로 정리한다
 - 2026-12-17: 대상 선정을 DB 함수로 이동 — `apps/web/ky-invalid-retry.sql`(컬럼 추가 + `get_ky_crawl_targets` + `get_ky_verify_targets`, service_role만 실행). 로컬 Postgres 16에서 문법·대상 선정·권한·재실행 확인. 배치 한도는 `KY_CRAWL_LIMIT`(500)·`KY_VERIFY_LIMIT`(1000), 재시도는 `KY_RECENT_DAYS`(90)·`KY_RETRY_DAYS`(7)·`KY_MAX_TRIES`(5). 전부 오류거나 RPC가 실패하면 exit code 1
+- 2026-12-17: `packages/crawling/CLAUDE.md` 금영 배치 섹션 갱신
+- 2026-12-17: 사용자 작업 대기: apps/web/ky-invalid-retry.sql 실행 후 develop 머지 (예약 워크플로가 develop 코드로 돌아 SQL이 먼저여야 함. 실행 뒤 파일 끝 확인 쿼리로 대상 수·권한 확인)

@@ -57,25 +57,39 @@ OPENAI_API_KEY=
 **KY 번호 수집 (메인 파이프라인)**
 
 ```
-crawlYoutube.ts
-  └─ getSongsKyNullDB()          # num_ky가 null인 곡 조회
+crawlYoutube.ts (pnpm ky-youtube)
+  └─ getKyCrawlTargetsDB()        # RPC get_ky_crawl_targets — 대상 선정은 DB에서
   └─ YouTube @KARAOKEKY 채널 검색  # puppeteer + cheerio로 번호 스크래핑
-  └─ isValidKYExistNumber()       # kysing.kr에서 번호 실존 여부 확인
+  └─ checkKYNumber()              # crawling/isValidKYExistNumber.ts — kysing.kr에서 번호 확인
        └─ validateSongMatch()     # OpenAI gpt-4o-mini로 제목/아티스트 일치 판단
-  └─ updateSongsKyDB()           # 성공 시 DB 업데이트
-  └─ postInvalidKYSongsDB()      # 실패 시 invalid_ky_songs 테이블에 기록
+  └─ decideCrawlAction()          # utils/kyBatch.ts — success / fail / skip
+  └─ success: updateSongKyNumDB() + deleteInvalidKYSongDB()
+  └─ fail:    upsertInvalidKYSongDB()   # last_tried_at = now, try_count + 1
+  └─ skip:    아무것도 기록하지 않음      # 페이지 로드 실패·타임아웃·AI 판정 실패
 ```
 
 **KY 번호 검증 (기존 데이터 재확인)**
 
 ```
-crawlYoutubeVerify.ts
-  └─ getSongsKyNotNullDB()       # num_ky가 있는 곡 조회
-  └─ getVerifyKySongsDB()        # 이미 검증된 ID 로드 (체크포인트)
-  └─ isValidKYExistNumber()       # KY 사이트에서 실존 여부 재확인
-  └─ 유효하면 postVerifyKySongsDB()     # verify_ky_songs 테이블에 insert
-  └─ 유효하지 않으면 num_ky = null로 초기화
+crawlYoutubeVerify.ts (pnpm ky-verify)
+  └─ getKyVerifyTargetsDB()       # RPC get_ky_verify_targets — num_ky 있음 + verify_ky_songs에 없음
+  └─ checkKYNumber() → decideVerifyAction()
+       match     → postVerifyKySongsDB()
+       mismatch  → num_ky = null   # 금영 페이지가 떴고 다른 곡이 확인됐을 때만
+       not_found → 유지, 로그만     # 빈 결과는 사이트 장애와 구분할 수 없어 지우지 않는다
+       error     → 아무것도 안 함
 ```
+
+**금영 배치 규칙** (이슈 `20261217-2141`)
+
+- 조회 결과는 판별 유니온(`KyYoutubeSearchResult`, `KyNumberCheckResult`)이다. **`error`(페이지를 못 받음)와
+  `not_found`(결과가 정말 없음)를 섞으면 안 된다** — 섞이면 일시 장애에 맞는 번호가 지워지거나 영구 실패로 남는다.
+  `validateSongMatch`도 응답이 깨지면 `false`가 아니라 예외를 던진다.
+- 대상 선정은 `apps/web/ky-invalid-retry.sql`의 DB 함수가 한다. 테이블을 통째로 받아 메모리에서 거르면
+  PostgREST 1,000행 제한에 잘린다(실패·검증 목록이 각 4만 행). 함수 실행 권한은 service_role뿐이다.
+- 재시도: `invalid_ky_songs`의 곡은 **생성 90일 이내 + 마지막 시도 7일 경과 + 시도 5회 미만**일 때만 다시 돈다.
+- 환경변수: `KY_CRAWL_LIMIT`(기본 500), `KY_VERIFY_LIMIT`(1000), `KY_RECENT_DAYS`(90), `KY_RETRY_DAYS`(7), `KY_MAX_TRIES`(5).
+- 처리한 곡이 모두 오류였거나 대상 조회 RPC가 실패하면 exit code 1로 끝난다(Actions 빨간불).
 
 **Open API 방식 (보조)**
 
@@ -105,7 +119,7 @@ findKYByOpen.ts
 | 테이블             | 용도                                       |
 | ------------------ | ------------------------------------------ |
 | `songs`            | 메인 곡 데이터 (TJ/KY 번호 포함)           |
-| `invalid_ky_songs` | KY 번호 수집 실패 목록                     |
+| `invalid_ky_songs` | KY 번호 수집 실패 목록 (재시도 기록 포함)  |
 | `verify_ky_songs`  | KY 번호 검증 완료 목록                     |
 | `chart_rankings`   | TJ 공식 차트 월별/장르별 순위              |
 | `artists`          | 아티스트 마스터 (name, name_ko, image_url) |
