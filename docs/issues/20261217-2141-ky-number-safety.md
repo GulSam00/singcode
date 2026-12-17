@@ -1,7 +1,7 @@
 ---
 id: 20261217-2141-ky-number-safety
 title: 금영 번호 크롤링 안전성 (일시 실패 시 번호 삭제·영구 누락, 1,000건 조회 한계)
-status: todo
+status: doing
 priority: high
 created: 2026-12-17
 external:
@@ -65,13 +65,42 @@ select
 
 **기타**: `isValidKYExistNumber`가 `timeout: 0`으로 페이지를 열어 무한 대기할 수 있다. `crawlYoutubeVerify`는 `browser.close()`를 await하지 않는다.
 
+## 결정 (2026-12-17, 사용자 확인)
+
+재시도 기록은 `verify_ky_songs`가 아니라 **`invalid_ky_songs`에 컬럼을 추가**해서 한다. 두 테이블을 합치지 않는다.
+
+- `verify_ky_songs` = 번호가 **있고** 맞다고 확인된 곡 (검증 배치 `ky-verify`)
+- `invalid_ky_songs` = 번호가 **없고** 찾다가 실패한 곡 (수집 배치 `ky-youtube`) ← 재시도 대상
+
+```sql
+alter table public.invalid_ky_songs
+  add column if not exists last_tried_at timestamptz not null default now(),
+  add column if not exists try_count int not null default 1;
+```
+
+수집 배치 동작:
+
+1. 대상 = `num_ky is null`인 곡 중
+   - 실패 목록에 없는 곡(첫 시도), 또는
+   - 실패 목록에 있고, **최근 곡**(생성 90일 이내)이며, `last_tried_at`이 7일 이상 지났고, `try_count`가 상한(5) 미만인 곡
+2. 다시 실패 → 새 행 대신 `last_tried_at = now()`, `try_count + 1`로 갱신
+3. 성공 → `num_ky`를 채우고 실패 목록에서 그 행 삭제
+4. 페이지를 못 받음(일시 장애) → 아무것도 기록하지 않음
+
+대상 선정은 DB 쪽(SQL 함수 등)에서 해서, 4만 행을 통째로 가져와 메모리에서 거르는 구조(1,000행 제한 문제)를 없앤다.
+검증 배치도 "번호 있음 + 검증 목록에 없음"을 DB 쪽에서 고른다.
+검증 실패로 번호를 지운 곡은 `num_ky is null` + 실패 목록에 없음 → 수집 배치의 첫 시도 대상이 되므로 따로 기록하지 않는다.
+
+**배포 순서 주의**: 저장소 기본 브랜치가 `develop`이라 예약 워크플로는 develop 코드로 돈다.
+SQL(컬럼·함수)을 운영 DB에 먼저 실행한 뒤 코드를 develop에 머지해야 한다. 순서가 바뀌면 다음 23:00 실행이 깨진다.
+
 ## 완료 조건
 
 - [x] 위 SQL로 `invalid_ky_songs`·`verify_ky_songs` 건수 확인 (사용자)
 - [x] 중복·겹침 확인 SQL 실행 (사용자)
 - [ ] 페이지 로드 실패·타임아웃과 "결과 없음"을 구분. 로드 실패는 건너뛰기만 하고 DB를 건드리지 않음
 - [ ] 검증 배치는 "다른 곡이 확인됨"처럼 명확한 불일치일 때만 `num_ky`를 지움 (또는 지우지 않고 별도 표시)
-- [ ] `invalid_ky_songs`에 실패 시각을 두고 일정 기간(예: 30일) 뒤 재시도. 스키마 변경이라 SQL은 사용자 실행
+- [ ] `invalid_ky_songs`에 `last_tried_at`·`try_count` 추가, 최근 곡만 재시도 (위 결정). SQL 파일 작성, 실행은 사용자
 - [ ] 1,000행 제한을 넘는 조회를 페이지 단위(`range`)로 읽거나, 제외 조건을 DB 쿼리로 옮김
 - [ ] `timeout: 0` 제거, 브라우저 정리를 `try/finally` + `await`로
 - [ ] `packages/crawling/CLAUDE.md` 반영
@@ -81,3 +110,4 @@ select
 - 2026-12-17: 등록 (크롤링 검토 결과 묶음 1)
 - 2026-12-17: 건수 확인 — invalid 39,975 / verified 39,108. 1,000행 제한에 걸려 매일·매주 재처리 중. 제한만 고치면 신곡 재시도가 사라지므로 재시도 정책과 묶어서 처리
 - 2026-12-17: 중복 0·겹침 0 확인. songs 79,095 / ky_null 39,985(미시도 10곡) / 검증 대상 미검증 2곡. 재시도는 최근 곡에 한정하기로 방향 정리
+- 2026-12-17: 착수. 재시도 기록은 `invalid_ky_songs` 컬럼 추가로 결정(사용자). 브랜치 `fix/ky-number-safety`
