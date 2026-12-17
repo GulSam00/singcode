@@ -1,4 +1,11 @@
-import { ArtistUpsert, LogData, Song, TjChartRankingInsert } from '@/types';
+import {
+  ArtistUpsert,
+  KyCrawlTarget,
+  KyVerifyTarget,
+  LogData,
+  Song,
+  TjChartRankingInsert,
+} from '@/types';
 
 import { getClient } from './getClient';
 
@@ -66,20 +73,20 @@ export async function postSongsBatchDB(songs: Song[], chunkSize: number = 200) {
   return results;
 }
 
-export async function postVerifyKySongsDB(song: Song) {
+/** 검증 통과 기록. 실패하면 false — 다음 검증 배치에서 다시 대상이 될 뿐이라 치명적이지 않다. */
+export async function postVerifyKySongsDB(song: KyVerifyTarget): Promise<boolean> {
   const supabase = getClient();
+  const { id, title, artist } = song;
 
-  try {
-    const { id, title, artist } = song;
-    const { error } = await supabase.from('verify_ky_songs').insert({ id, title, artist }).select();
-    if (error) {
-      console.error('postVerifyKySongsDB error : ', error);
-    }
-    return true;
-  } catch (error) {
-    console.error('catch - postVerifyKySongsDB error : ', error);
-    return error;
+  const { error } = await supabase
+    .from('verify_ky_songs')
+    .upsert({ id, title, artist }, { onConflict: 'id' });
+
+  if (error) {
+    console.error('postVerifyKySongsDB error : ', error);
+    return false;
   }
+  return true;
 }
 
 export async function postTjChartRankingsDB(rows: TjChartRankingInsert[]) {
@@ -115,23 +122,31 @@ export async function upsertArtistsDB(rows: ArtistUpsert[], chunkSize: number = 
   return { upserted, failed: rows.length - upserted };
 }
 
-export async function postInvalidKYSongsDB(song: Song) {
+/**
+ * 금영 번호 수집 실패 기록. 첫 실패면 새 행(try_count 1), 재시도 실패면 같은 행의
+ * last_tried_at을 지금으로, try_count를 1 올린다. id가 PK라 upsert 한 번으로 둘 다 처리한다.
+ * 페이지 로드 실패 같은 일시 장애에는 부르지 않는다 — 그건 실패가 아니라 "확인 못 함"이다.
+ */
+export async function upsertInvalidKYSongDB(target: KyCrawlTarget): Promise<boolean> {
   const supabase = getClient();
+  const { id, title, artist } = target;
 
-  try {
-    const { id, title, artist } = song;
-    const { error } = await supabase
-      .from('invalid_ky_songs')
-      .insert({ id, title, artist })
-      .select();
-    if (error) {
-      console.error('postInvalidKYSongsDB error : ', error);
-    }
-    return true;
-  } catch (error) {
-    console.error('catch - postInvalidKYSongsDB error : ', error);
-    return error;
+  const { error } = await supabase.from('invalid_ky_songs').upsert(
+    {
+      id,
+      title,
+      artist,
+      last_tried_at: new Date().toISOString(),
+      try_count: (target.try_count ?? 0) + 1,
+    },
+    { onConflict: 'id' },
+  );
+
+  if (error) {
+    console.error('upsertInvalidKYSongDB error : ', error);
+    return false;
   }
+  return true;
 }
 
 /**

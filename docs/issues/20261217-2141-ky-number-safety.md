@@ -98,11 +98,11 @@ SQL(컬럼·함수)을 운영 DB에 먼저 실행한 뒤 코드를 develop에 �
 
 - [x] 위 SQL로 `invalid_ky_songs`·`verify_ky_songs` 건수 확인 (사용자)
 - [x] 중복·겹침 확인 SQL 실행 (사용자)
-- [ ] 페이지 로드 실패·타임아웃과 "결과 없음"을 구분. 로드 실패는 건너뛰기만 하고 DB를 건드리지 않음
-- [ ] 검증 배치는 "다른 곡이 확인됨"처럼 명확한 불일치일 때만 `num_ky`를 지움 (또는 지우지 않고 별도 표시)
-- [ ] `invalid_ky_songs`에 `last_tried_at`·`try_count` 추가, 최근 곡만 재시도 (위 결정). SQL 파일 작성, 실행은 사용자
-- [ ] 1,000행 제한을 넘는 조회를 페이지 단위(`range`)로 읽거나, 제외 조건을 DB 쿼리로 옮김
-- [ ] `timeout: 0` 제거, 브라우저 정리를 `try/finally` + `await`로
+- [x] 페이지 로드 실패·타임아웃과 "결과 없음"을 구분. 로드 실패는 건너뛰기만 하고 DB를 건드리지 않음
+- [x] 검증 배치는 "다른 곡이 확인됨"처럼 명확한 불일치일 때만 `num_ky`를 지움 (또는 지우지 않고 별도 표시)
+- [x] `invalid_ky_songs`에 `last_tried_at`·`try_count` 추가, 최근 곡만 재시도 (위 결정). SQL 파일 작성, 실행은 사용자
+- [x] 1,000행 제한을 넘는 조회를 페이지 단위(`range`)로 읽거나, 제외 조건을 DB 쿼리로 옮김
+- [x] `timeout: 0` 제거, 브라우저 정리를 `try/finally` + `await`로
 - [ ] `packages/crawling/CLAUDE.md` 반영
 
 ## 로그
@@ -111,3 +111,6 @@ SQL(컬럼·함수)을 운영 DB에 먼저 실행한 뒤 코드를 develop에 �
 - 2026-12-17: 건수 확인 — invalid 39,975 / verified 39,108. 1,000행 제한에 걸려 매일·매주 재처리 중. 제한만 고치면 신곡 재시도가 사라지므로 재시도 정책과 묶어서 처리
 - 2026-12-17: 중복 0·겹침 0 확인. songs 79,095 / ky_null 39,985(미시도 10곡) / 검증 대상 미검증 2곡. 재시도는 최근 곡에 한정하기로 방향 정리
 - 2026-12-17: 착수. 재시도 기록은 `invalid_ky_songs` 컬럼 추가로 결정(사용자). 브랜치 `fix/ky-number-safety`
+- 2026-12-17: 구현 — 조회 결과를 `found`/`not_found`/`match`/`mismatch`/`error` 판별 유니온으로 바꿈(`KyYoutubeSearchResult`, `KyNumberCheckResult`). `error`(타임아웃 30초·HTTP 오류·YouTube 동의/차단 화면·AI 판정 실패)는 두 배치 모두 DB를 건드리지 않음. `validateSongMatch`의 빈 응답·형식 오류도 "불일치"가 아니라 예외로 올림
+- 2026-12-17: 검증 배치에서 금영 검색 결과가 **비어 있는** 경우는 번호를 지우지 않고 로그만 남기고, 검증 목록에도 넣지 않아 다음 주에 다시 확인하도록 함. 빈 결과는 사이트 개편·부분 렌더링·차단 페이지와 구분할 수 없어 "다른 곡이 확인됨"만 지우는 쪽이 안전하다고 판단. 이런 곡이 계속 남으면 로그(`KY 검색 결과 없음 → 번호 유지`)로 따로 정리한다
+- 2026-12-17: 대상 선정을 DB 함수로 이동 — `apps/web/ky-invalid-retry.sql`(컬럼 추가 + `get_ky_crawl_targets` + `get_ky_verify_targets`, service_role만 실행). 로컬 Postgres 16에서 문법·대상 선정·권한·재실행 확인. 배치 한도는 `KY_CRAWL_LIMIT`(500)·`KY_VERIFY_LIMIT`(1000), 재시도는 `KY_RECENT_DAYS`(90)·`KY_RETRY_DAYS`(7)·`KY_MAX_TRIES`(5). 전부 오류거나 RPC가 실패하면 exit code 1
