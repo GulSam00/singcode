@@ -1,0 +1,83 @@
+---
+id: 20261217-2141-ky-number-safety
+title: 금영 번호 크롤링 안전성 (일시 실패 시 번호 삭제·영구 누락, 1,000건 조회 한계)
+status: todo
+priority: high
+created: 2026-12-17
+external:
+---
+
+## 맥락
+
+`20261124-0104` 작업 후 크롤링을 검토하다 발견했다. 금영 번호(`num_ky`)를 다루는 두 배치가
+"페이지를 못 받음"과 "결과가 정말 없음"을 구분하지 않는다.
+
+**1. 검증 배치가 맞는 번호를 지울 수 있다** — `src/cron/crawlYoutubeVerify.ts` + `src/crawling/isValidKYExistNumber.ts`
+
+- kysing.kr 결과가 비면(사이트 장애·차단·렌더링 실패 포함) `false`를 돌려주고, 검증 배치는 그 곡의 `num_ky`를 null로 덮어쓴다.
+- AI 검증(`validateSongMatch`)의 오판도 같은 경로로 번호를 지운다.
+- 금영 사이트가 한동안 불안정하면 매주 월요일에 번호가 대량으로 사라질 수 있다.
+
+**2. 수집 배치가 일시 실패를 영구 실패로 기록한다** — `src/cron/crawlYoutube.ts`
+
+- YouTube 접속이 실패해도 `scrapeSongNumber`가 null을 돌려주고, 이를 "결과 없음"과 같이 보고 `invalid_ky_songs`에 넣는다.
+- 이 목록에 든 곡은 다시 시도하지 않는다.
+- TJ 신곡이 들어온 당일 밤에 바로 검색하므로, 금영이 아직 등록하지 않은 곡도 영구 실패로 남는다.
+  이슈 `20261027-1001`의 "신곡 KY 확인율 약 10%"가 이 구조 때문일 가능성이 있다.
+
+**3. 조회가 1,000행에서 잘린다**
+
+Supabase API는 한 번에 최대 1,000행을 돌려주는데(코드 주석에도 있다), 아래 조회는 페이지를 나눠 읽지 않는다.
+
+| 함수 (`src/supabase/getDB.ts`)            | 잘리면                                                                                                 |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `getInvalidKYSongsDB`                     | 실패 목록 1,000건 이후의 곡을 처음 보는 곡으로 알고 **매일** YouTube 검색·AI 검증을 다시 돌린다        |
+| `getVerifyKySongsDB`                      | 이미 검증한 곡을 **매주** 다시 검증한다                                                                |
+| `getSongsKyNullDB`, `getSongsKyNotNullDB` | 최근 1,000곡만 대상이 되고 오래된 곡은 처리되지 않는다. 검증 배치의 `index >= 5000` 상한은 닿지 않는다 |
+
+실제로 넘었는지 먼저 확인한다(사용자 실행).
+
+```sql
+select (select count(*) from invalid_ky_songs) invalid, (select count(*) from verify_ky_songs) verified;
+```
+
+**2026-12-17 확인 결과**: `invalid_ky_songs` 39,975건, `verify_ky_songs` 39,108건. 둘 다 1,000건을 크게 넘는다.
+
+- 수집 배치가 아는 실패 곡은 39,975건 중 약 1,000건(정렬 없이 잘림)뿐이라, 대상 1,000곡 대부분을 **매일 다시 검색**한다.
+  Actions 사용 시간(`20261120-0058`)의 유력한 원인이다.
+- 검증 배치도 같은 이유로 최근 1,000곡 대부분을 **매주 다시 검증**한다(페이지 로드 + AI 호출).
+- **함정**: 잘리는 1,000건은 정렬이 없어 대개 오래된 행이다. 그래서 최근에 실패한 신곡은 우연히 매일 재시도되고 있다.
+  1,000건 제한만 고치면 2번(영구 실패)이 그대로 드러나 신곡 금영 번호가 더 안 잡힌다. **재시도 정책과 함께 고쳐야 한다.**
+- 중복 행이 쌓였는지, 두 테이블에 함께 든 곡이 있는지 아래 SQL로 확인했다. 결과: 중복 0, 겹침 0.
+  `songs` 79,095곡 중 `num_ky is null`이 39,985곡이고, 그중 39,975곡이 이미 실패 목록에 있다(**미시도 10곡**).
+  번호가 있는 39,110곡 중 39,108곡이 검증 완료다(**미검증 2곡**). 즉 매일·매주 돌리는 일의 거의 전부가 재처리다.
+- 재시도 정책은 전체 4만 곡이 아니라 **최근 곡에 한정**한다(예: 생성 90일 이내 곡을 7일 간격으로 재시도).
+  오래전에 실패한 곡은 금영에 실제로 없을 가능성이 높아 다시 돌릴 가치가 낮다.
+
+```sql
+select
+  (select count(*) - count(distinct id) from invalid_ky_songs) invalid_dup,
+  (select count(*) - count(distinct id) from verify_ky_songs) verified_dup,
+  (select count(*) from invalid_ky_songs i join verify_ky_songs v using (id)) both_tables,
+  (select count(*) from songs) songs_total,
+  (select count(*) from songs where num_ky is null) ky_null;
+```
+
+**기타**: `isValidKYExistNumber`가 `timeout: 0`으로 페이지를 열어 무한 대기할 수 있다. `crawlYoutubeVerify`는 `browser.close()`를 await하지 않는다.
+
+## 완료 조건
+
+- [x] 위 SQL로 `invalid_ky_songs`·`verify_ky_songs` 건수 확인 (사용자)
+- [x] 중복·겹침 확인 SQL 실행 (사용자)
+- [ ] 페이지 로드 실패·타임아웃과 "결과 없음"을 구분. 로드 실패는 건너뛰기만 하고 DB를 건드리지 않음
+- [ ] 검증 배치는 "다른 곡이 확인됨"처럼 명확한 불일치일 때만 `num_ky`를 지움 (또는 지우지 않고 별도 표시)
+- [ ] `invalid_ky_songs`에 실패 시각을 두고 일정 기간(예: 30일) 뒤 재시도. 스키마 변경이라 SQL은 사용자 실행
+- [ ] 1,000행 제한을 넘는 조회를 페이지 단위(`range`)로 읽거나, 제외 조건을 DB 쿼리로 옮김
+- [ ] `timeout: 0` 제거, 브라우저 정리를 `try/finally` + `await`로
+- [ ] `packages/crawling/CLAUDE.md` 반영
+
+## 로그
+
+- 2026-12-17: 등록 (크롤링 검토 결과 묶음 1)
+- 2026-12-17: 건수 확인 — invalid 39,975 / verified 39,108. 1,000행 제한에 걸려 매일·매주 재처리 중. 제한만 고치면 신곡 재시도가 사라지므로 재시도 정책과 묶어서 처리
+- 2026-12-17: 중복 0·겹침 0 확인. songs 79,095 / ky_null 39,985(미시도 10곡) / 검증 대상 미검증 2곡. 재시도는 최근 곡에 한정하기로 방향 정리
