@@ -37,9 +37,11 @@ external:
 - [ ] `timeout-minutes`, `concurrency`, 권한 최소화
 - [ ] Node 22, `pnpm/action-setup@v4`로 올림
 - [ ] `translation_jpn` 주 2회, `update_ky_youtube` 주 1회로 주기 변경 (요일 확정)
+- [ ] 예약 시각을 정각이 아닌 분으로 이동
 - [ ] 수동 실행(`workflow_dispatch`)으로 각 워크플로 1회 확인
 - [ ] `packages/crawling/CLAUDE.md` 워크플로 표 갱신 (`translation_jpn`·`backfill_artists` 누락분 포함)
 
 ## 로그
 
 - 2026-12-17: 등록 (크롤링 검토 결과 묶음 3)
+- 2026-12-17: 예약 실행이 7.5~8시간 늦게 시작한 것을 확인해 "예약 시각을 정각이 아닌 분으로" 항목 추가
