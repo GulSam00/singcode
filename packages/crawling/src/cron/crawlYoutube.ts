@@ -7,7 +7,12 @@ import { getKyCrawlTargetsDB } from '@/supabase/getDB';
 import { upsertInvalidKYSongDB } from '@/supabase/postDB';
 import { updateSongKyNumDB } from '@/supabase/updateDB';
 import { KyCrawlTarget, KyNumberCheckResult, KyYoutubeSearchResult } from '@/types';
-import { decideCrawlAction, isWholeRunFailed, readPositiveIntEnv } from '@/utils/kyBatch';
+import {
+  decideCrawlAction,
+  decideSaveAction,
+  isWholeRunFailed,
+  readPositiveIntEnv,
+} from '@/utils/kyBatch';
 
 // num_ky가 빈 곡에 YouTube @KARAOKEKY 채널 검색으로 금영 번호를 찾아 채운다.
 // 대상 선정·재시도 정책은 DB 함수 get_ky_crawl_targets(apps/web/ky-invalid-retry.sql)에 있다.
@@ -136,11 +141,29 @@ const main = async () => {
 
       // success: search.status === 'found'이 보장된다
       if (search.status !== 'found') continue;
-      const updated = await updateSongKyNumDB(target.id, search.kyNum);
-      // 번호 저장이 성공했을 때만 실패 목록에서 뺀다. 저장 실패면 다음 재시도 때 다시 찾는다.
-      const cleaned =
-        updated && (target.try_count === null || (await deleteInvalidKYSongDB(target.id)));
-      if (updated && cleaned) {
+      const saved = await updateSongKyNumDB(target.id, search.kyNum);
+      const saveAction = decideSaveAction(saved);
+
+      if (saveAction === 'fail') {
+        // 다른 곡이 이미 가진 번호(23505). 이 곡의 번호가 아니므로 불일치처럼 실패로 기록한다.
+        const ok = await upsertInvalidKYSongDB(target);
+        if (ok) counts.fail++;
+        else counts.dbError++;
+        console.log(
+          `❌ 번호 중복 — 다른 곡이 이미 가진 번호 ${search.kyNum} (시도 ${(target.try_count ?? 0) + 1}회)`,
+        );
+        continue;
+      }
+
+      if (saveAction === 'dbError') {
+        // 저장 실패면 실패 목록에서 빼지도, 넣지도 않는다. 다음 실행 때 다시 찾는다.
+        counts.dbError++;
+        continue;
+      }
+
+      // 번호 저장이 성공했을 때만 실패 목록에서 뺀다.
+      const cleaned = target.try_count === null || (await deleteInvalidKYSongDB(target.id));
+      if (cleaned) {
         counts.success++;
         console.log(`✅ 업데이트 완료: ${search.kyNum}`);
       } else {

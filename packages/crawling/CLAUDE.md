@@ -72,7 +72,10 @@ crawlYoutube.ts (pnpm ky-youtube)
   └─ checkKYNumber()              # crawling/isValidKYExistNumber.ts — kysing.kr에서 번호 확인
        └─ validateSongMatch()     # OpenAI gpt-4o-mini로 제목/아티스트 일치 판단
   └─ decideCrawlAction()          # utils/kyBatch.ts — success / fail / skip
-  └─ success: updateSongKyNumDB() + deleteInvalidKYSongDB()
+  └─ success: updateSongKyNumDB() → decideSaveAction()
+       ok        → deleteInvalidKYSongDB()
+       duplicate → upsertInvalidKYSongDB()  # 23505: 다른 곡이 이미 가진 번호 = 실패
+       error     → 아무것도 기록하지 않음
   └─ fail:    upsertInvalidKYSongDB()   # last_tried_at = now, try_count + 1
   └─ skip:    아무것도 기록하지 않음      # 페이지 로드 실패·타임아웃·AI 판정 실패
 ```
@@ -98,6 +101,8 @@ crawlYoutubeVerify.ts (pnpm ky-verify)
   PostgREST 1,000행 제한에 잘린다(실패·검증 목록이 각 4만 행). 함수 실행 권한은 service_role뿐이다.
 - 재시도: `invalid_ky_songs`의 곡은 **생성 90일 이내 + 마지막 시도 7일 경과 + 시도 5회 미만**일 때만 다시 돈다.
 - 환경변수: `KY_CRAWL_LIMIT`(기본 500), `KY_VERIFY_LIMIT`(1000), `KY_RECENT_DAYS`(90), `KY_RETRY_DAYS`(7), `KY_MAX_TRIES`(5).
+- **번호 중복(23505, `songs_num_ky_key`)은 실패다.** 그 번호를 다른 곡이 이미 가졌으니 이 곡의 번호가 아니다(대개 AI 오판정).
+  DB 오류로 두면 실패 목록에 들어가지 않아 같은 곡이 **매일** 검색·AI 판정·저장 실패를 반복한다. 다른 DB 오류는 기록하지 않는다.
 - 처리한 곡이 모두 오류였거나 대상 조회 RPC가 실패하면 exit code 1로 끝난다(Actions 빨간불).
 
 ### 핵심 패턴: 진행 상태 저장 (체크포인트)

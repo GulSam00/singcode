@@ -1,4 +1,4 @@
-import type { KyNumberCheckResult, KyYoutubeSearchResult } from '@/types';
+import type { KyNumberCheckResult, KySaveResult, KyYoutubeSearchResult } from '@/types';
 
 /**
  * 금영 번호 배치(ky-youtube, ky-verify)가 조회 결과마다 DB에 무엇을 할지 정한다.
@@ -18,6 +18,26 @@ export const decideCrawlAction = (
   // 수집 배치에서는 금영에 결과가 없거나 다른 곡이면 그 번호를 쓰지 않을 뿐이라, 둘 다 실패로 기록해
   // 재시도 정책(최근 곡만, 7일 간격, 최대 5회)에 맡긴다.
   return check.status === 'match' ? 'success' : 'fail';
+};
+
+/**
+ * 수집 배치에서 success 판정 후 번호 저장 결과를 어떻게 처리할지 정한다.
+ * saved = 실패 목록에서 삭제, fail = 실패 기록(upsert), dbError = 아무것도 기록하지 않음.
+ *
+ * duplicate(23505)는 그 번호를 다른 곡이 이미 가졌다는 뜻이다. 이 곡의 번호가 아니므로(대개 AI 오판정)
+ * 불일치와 똑같이 fail로 기록해 재시도 정책에 맡긴다. dbError로 두면 실패 목록에 안 들어가 매일 다시 돈다.
+ */
+export type KySaveAction = 'saved' | 'fail' | 'dbError';
+
+export const decideSaveAction = (save: KySaveResult): KySaveAction => {
+  switch (save.status) {
+    case 'ok':
+      return 'saved';
+    case 'duplicate':
+      return 'fail';
+    case 'error':
+      return 'dbError';
+  }
 };
 
 /**

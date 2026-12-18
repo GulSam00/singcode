@@ -41,7 +41,7 @@ external:
 
 ## 완료 조건
 
-- [ ] `updateSongKyNumDB`의 unique 위반(23505)을 `fail`로 기록 (매일 재시도 방지)
+- [x] `updateSongKyNumDB`의 unique 위반(23505)을 `fail`로 기록 (매일 재시도 방지)
 - [ ] 검색 쿼리·AI 비교 전에 U+200B·U+FE0F 등 보이지 않는 문자 제거. 기존 `songs` 데이터 규모 확인
 
 - [ ] `validateSongMatch` 프롬프트·모델 점검: 제목이 부분만 겹치는 경우를 불일치로 보게. 판정 근거를 로그로 남김
@@ -53,3 +53,4 @@ external:
 - 2026-12-17: 등록 (later). #362 머지 후 실행 로그 확인 중 발견
 - 2026-12-18: 정정 — 29956은 unique 위반으로 저장되지 않았다. 대신 이 곡이 매일 재시도되는 문제와, U+FE0F가 YouTube 검색을 망치는 정황 추가. 매일 반복되므로 todo로 올림
 - 2026-12-18: 1단계 착수 (사용자). 브랜치 `fix/ky-match-normalize`
+- 2026-12-18: 번호 중복 처리 — `updateSongKyNumDB`가 `ok | duplicate | error`를 돌려주고, 수집 배치는 duplicate를 `upsertInvalidKYSongDB`로 실패 기록(`decideSaveAction`, 테스트 추가)
