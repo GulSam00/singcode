@@ -1,7 +1,7 @@
 ---
 id: 20261217-2353-ky-ai-match-false-positive
 title: 금영 번호 AI 검증이 다른 곡을 같은 곡으로 판정함
-status: todo
+status: doing
 priority: medium
 created: 2026-12-17
 external:
@@ -34,6 +34,11 @@ external:
   검색 쿼리와 AI 비교에 그대로 들어간다. 2026-12-18 실행에서 U+FE0F가 붙은 6곡 중 5곡이 "YouTube 결과 없음"이었다 —
   이 문자가 검색을 망쳐 **영구 실패로 쌓이는 원인**일 수 있다. 정규화는 `20261217-2142-recent-tj-api`와 같은 문제다.
 
+## 진행 범위 (2026-12-18 결정)
+
+**1단계(이번)**: 번호 중복(23505)을 실패로 기록 + 보이지 않는 문자 정규화. 브랜치 `fix/ky-match-normalize`.
+**2단계(나중)**: AI 판정 기준 강화, 기존 오답 규모 추정 — 1단계 효과를 본 뒤 판단.
+
 ## 완료 조건
 
 - [ ] `updateSongKyNumDB`의 unique 위반(23505)을 `fail`로 기록 (매일 재시도 방지)
@@ -47,3 +52,4 @@ external:
 
 - 2026-12-17: 등록 (later). #362 머지 후 실행 로그 확인 중 발견
 - 2026-12-18: 정정 — 29956은 unique 위반으로 저장되지 않았다. 대신 이 곡이 매일 재시도되는 문제와, U+FE0F가 YouTube 검색을 망치는 정황 추가. 매일 반복되므로 todo로 올림
+- 2026-12-18: 1단계 착수 (사용자). 브랜치 `fix/ky-match-normalize`
