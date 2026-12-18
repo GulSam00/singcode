@@ -212,7 +212,7 @@ crawlTjBadges.ts (pnpm tj-badges)
 
 ### 인스타그램 신곡 이미지
 
-최근 3일간 `songs.release`가 들어 있는 곡(= `crawlRecentTJ`가 그날 발견한 신곡)으로 1080x1350 JPEG를 만든다. 인스타그램 API는 JPEG만 받는다. 게시는 아직 붙지 않았고 이미지 생성까지만 한다.
+최근 3일간 `songs.release`가 들어 있는 곡(= TJ 발매일 기준 신곡. `crawlRecentTJ`가 `release`에 TJ `publishdate`를 넣는다)으로 1080x1350 JPEG를 만든다. 인스타그램 API는 JPEG만 받는다. 게시는 아직 붙지 않았고 이미지 생성까지만 한다.
 
 ```
 cron/makeInstagramRecentImages.ts (pnpm ig-recent-images)
