@@ -29,3 +29,4 @@ Billing 화면 기준으로 singcode는 Actions Linux **14,829분**(정가 $88.9
 ## 로그
 
 - 2026-11-20: 등록 (Billing 화면: Gross $88.98 / Billed $0)
+- 2026-12-17: 참고 — 최근 예약 실행은 모두 1~2분(`ky-youtube` ~1분, `ky-verify` ~2분, `recent-tj` 1~2분, `trans-jpn`·`finalize` ~1분)이라 평소 실행은 Billing 수치(월 14,829분)를 설명하지 못한다. 유력 후보는 수동 실행 `crawl_tj_all_number`(10구간 matrix, 구간당 최대 6시간 → 1회 최대 약 3,600분)와 과거 백필 실행. 집계 시 `workflow_dispatch` 실행을 따로 본다
