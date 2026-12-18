@@ -1,7 +1,7 @@
 ---
 id: 20261217-2144-crawling-leftover-cleanup
 title: 크롤링 패키지 잔여 정리 (커밋된 로그·안 쓰는 의존성·export)
-status: todo
+status: doing
 priority: low
 created: 2026-12-17
 external:
@@ -29,3 +29,4 @@ external:
 ## 로그
 
 - 2026-12-17: 등록 (크롤링 검토 결과 묶음 4)
+- 2026-12-18: 착수 (브랜치 `chore/crawling-leftover-cleanup`)
