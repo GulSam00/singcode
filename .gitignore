@@ -45,6 +45,9 @@ packages/crawling/src/assets/tjBadgeErrors.txt
 packages/crawling/src/assets/tjAllNumberLog.txt
 packages/crawling/src/assets/tjAllNumberProgress.json
 packages/crawling/src/assets/deadSongsRemoved*.json
+packages/crawling/src/assets/artistBackfillLog.txt
+packages/crawling/src/assets/artistFinalizeLog.txt
+packages/crawling/src/assets/artistImageBackfillLog.txt
 
 
 .cursorrules
