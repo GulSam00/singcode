@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 pnpm ky-youtube        # YouTube 크롤링으로 KY 번호 수집 + AI 검증
 pnpm ky-verify         # 기존 KY 번호의 실제 존재 여부 재검증 (체크포인트 지원)
 pnpm ky-update         # ky-youtube + ky-verify 병렬 실행
-pnpm recent-tj         # TJ 최신곡 크롤링
+pnpm recent-tj         # TJ 월별 신곡 API로 최신곡 수집 (RECENT_TJ_SEARCH_YM, RECENT_TJ_DRY_RUN=true)
 pnpm tj-all-number     # TJ 번호 구간 전수 크롤링 (START_NUMBER~END_NUMBER, 누락 신곡 복구용)
 pnpm tj-badges         # TJ 반주 버전 뱃지(MV/MR/LV/60) 수집 (badges가 null인 곡만)
 pnpm tj-chart          # TJ 공식 차트(TOP100) 전월분 수집
@@ -153,6 +153,31 @@ crawlTjChart.ts (매달 1일, 전월 1개월분)
 
 조회·매칭·로깅 로직은 `utils/tjChart.ts`에 있다. 과거 월 일괄 백필(`crawlTjChartBackfill.ts`, 2025-01~2026-07)은 끝나서 지웠다. `StrType` enum은 웹앱(`apps/web/src/types/tjChart.ts`)과 의도적으로 중복 정의되어 있으므로 장르를 추가·변경할 때 양쪽을 함께 수정해야 한다.
 
+### TJ 최신곡 파이프라인
+
+TJ 최신곡 페이지가 내부적으로 부르는 월별 신곡 API(`POST legacy/api/newSongOfMonth`, 폼 인자 `searchYm=YYYYMM`)를 직접 호출한다.
+**인자로 준 달의 1일부터 오늘까지**의 신곡을 한 번에 준다. Puppeteer·Chrome은 쓰지 않는다.
+
+```
+crawlRecentTJ.ts (pnpm recent-tj)
+  └─ resolveSearchYm()      # RECENT_TJ_SEARCH_YM 검증. 비면 KST 이번 달, 매달 1~3일은 지난달
+  └─ fetchTjNewSongs()      # 15초 타임아웃 + 3회 재시도, resultCode "99"·items 배열 검증
+  └─ mapTjNewSongItem()     # 항목 검증(pro 정수, publishdate YYYY-MM-DD 등) → parseText → normalizeInvisible
+  └─ postSongsDB()          # num_tj 선조회로 기존 곡 제외 → 한 건씩 insert
+```
+
+- 조회·검증·매핑은 `utils/tjNewSong.ts`(단위 테스트 있음)에 있다. 비공식 API라 응답 형태를 손으로 검증한다.
+  형식이 틀린 `searchYm`에는 `resultCode "98"`과 문자열 `resultData`가 온다.
+- `num_tj` = `String(pro)`, `release` = `publishdate`(TJ 발매일 — 스크립트를 돌린 날이 아니다). 인스타그램 신곡 이미지가 `release`로 기간을 고른다.
+- TJ는 제목·가수 앞뒤에 U+FE0F를 붙여 보내는 일이 잦다(2026-11~12 실측 386곡 중 365곡). 새로 넣는 곡은 `normalizeInvisible`로 지운 값을 저장한다.
+  예전에 들어간 곡의 DB 값은 그대로다(`apps/web/ky-invisible-chars-check.sql`로 규모 확인).
+- `icongubun`은 비어 오므로 뱃지는 계속 `tj-badges`가 채운다.
+- **`postSongsDB` 결과는 `success` / `duplicate` / `failed`로 나뉜다.** 저장소에 `songs` 스키마가 없어 `num_tj` unique 제약을 증명할 수 없으므로
+  `upsert(onConflict: 'num_tj')`에 기대지 않고 num_tj로 먼저 조회해 거른다. insert의 23505도 `duplicate`다. 선조회가 실패한 묶음은 넣지 않고 `failed`로 돌린다.
+- **exit code 1**: `RECENT_TJ_SEARCH_YM` 형식 오류·미래 달, API 오류·응답 형식 불일치, 유효 곡 0곡, insert 시도가 모두 실패. 중복만 있는 날은 정상이다.
+- `RECENT_TJ_DRY_RUN=true`면 넣을 곡만 출력하고 DB에 쓰지 않는다(Supabase 환경변수 없이 돈다).
+- 놓친 기간 복구: Actions `crawl_recent_tj.yml`을 수동 실행하며 `search_ym`에 시작 월(예: `202611`)을 넣는다. 그 달부터 오늘까지를 다시 넣고 이미 있는 곡은 건너뛴다.
+
 ### TJ 반주 버전 뱃지 파이프라인
 
 TJ는 한 곡에 반주 번호를 여러 개 등록한다(일반 / MR / 라이브 / 60이상 전용). 곡 검색 페이지의 아이콘을 파싱해 `songs.badges`(`text[]`)에 저장한다.
@@ -223,7 +248,7 @@ IG_FROM_MANIFEST=out/instagram/2026-10-08/manifest.json pnpm ig-recent-images
 
 | 워크플로우 파일                | 스케줄 (UTC)      | 실행 스크립트                                          |
 | ------------------------------ | ----------------- | ------------------------------------------------------ |
-| `crawl_recent_tj.yml`          | 매일 14:00        | `pnpm recent-tj`                                       |
+| `crawl_recent_tj.yml`          | 매일 14:00        | `pnpm recent-tj` + `pnpm tj-badges`                    |
 | `crawl_tj_chart.yml`           | 매달 1일 01:00    | `pnpm tj-chart`                                        |
 | `update_ky_youtube.yml`        | 매일 14:00        | `pnpm ky-youtube`                                      |
 | `verify_ky_youtube.yml`        | 매주 월요일 14:00 | `pnpm ky-verify`                                       |
@@ -231,6 +256,6 @@ IG_FROM_MANIFEST=out/instagram/2026-10-08/manifest.json pnpm ig-recent-images
 
 모든 워크플로우는 스케줄 + `workflow_dispatch`(수동) 양쪽으로 실행 가능하다.
 
-`crawl_tj_all_number.yml`은 **수동 전용**이다(`pnpm tj-all-number`, 1만 단위 10구간 matrix). `recent-tj`는 실행 시점의 최신곡 페이지만 보므로, Actions가 멈췄던 기간처럼 페이지에서 내려간 신곡은 이 워크플로로만 메울 수 있다. 진행 파일은 러너에만 남아 매 실행이 구간 처음부터 돈다.
+`crawl_tj_all_number.yml`은 **수동 전용**이다(`pnpm tj-all-number`, 1만 단위 10구간 matrix). Actions가 멈췄던 기간의 신곡은 먼저 `crawl_recent_tj.yml`을 `search_ym`(시작 월)으로 수동 실행해 메운다. 월별 신곡 API에 잡히지 않는 오래된 누락은 이 워크플로로 번호를 전수 훑는다. 진행 파일은 러너에만 남아 매 실행이 구간 처음부터 돈다.
 
 `finalize_artist_of_month.yml`이 매일 도는 건 의도한 것이다. 확정이 멱등이라 여러 번 돌아도 결과가 같고, 1일 실행이 밀리거나 빠져도 다음 날 실행이 메운다.
