@@ -1,11 +1,3 @@
-export interface ArgList {
-  url: string;
-  artist: string;
-  titleIndex: number;
-  tjIndex: number;
-  kyIndex: number;
-}
-
 export interface Song {
   id?: string;
   title: string;
@@ -15,12 +7,6 @@ export interface Song {
   release?: string | null;
   // TJ 반주 버전 뱃지. null이면 아직 수집 전, 빈 배열이면 수집했으나 뱃지 없음.
   badges?: string[] | null;
-}
-
-export interface TransSong extends Song {
-  isTitleJp: boolean;
-  isArtistJp: boolean;
-  type?: 'title' | 'artist';
 }
 
 export interface LogData<T> {
