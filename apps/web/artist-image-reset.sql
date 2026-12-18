@@ -1,7 +1,7 @@
 -- 태연·잔나비·폴킴 사진 초기화 (#307, docs/issues/20261027-1007-artist-vote-307-followups.md)
 --
 -- 이 세 명은 MusicBrainz 이름 다리를 붙이기 전에 채워져, Deezer의 팬 수 17~66짜리 중복 등록에서
--- 온 사진이 들어 있다(packages/crawling/src/assets/artistImageBackfillLog.txt). 정품 사진으로 바꾸려면
+-- 온 사진이 들어 있다(packages/crawling/src/assets/artistImageBackfillLog.txt. 2026-12부터 커밋하지 않아 git 기록에서 본다). 정품 사진으로 바꾸려면
 -- image_url을 비우고 백필을 다시 돌린다. 백필은 image_url is null인 행만 대상으로 삼는다.
 --
 -- 이름: 운영 검색 API(2026-11-19)에서 artists.name이 정확히 '태연', '잔나비', '폴킴'으로 확인됐다.
