@@ -57,3 +57,5 @@ external:
 - 2026-12-18: 번호 중복 처리 — `updateSongKyNumDB`가 `ok | duplicate | error`를 돌려주고, 수집 배치는 duplicate를 `upsertInvalidKYSongDB`로 실패 기록(`decideSaveAction`, 테스트 추가)
 - 2026-12-18: 보이지 않는 문자 정규화 — `utils/normalizeInvisible.ts`(U+200B~200D, U+2060, U+FEFF, U+FE00~FE0F, U+00AD 제거 + 공백 정리). YouTube 검색어(`crawlYoutube`)와 AI 비교 양쪽(`checkKYNumber`, 수집·검증 배치 공통)에 적용. DB 값은 바꾸지 않음
 - 2026-12-18: YouTube 실측(Puppeteer, @KARAOKEKY 채널 검색) — "아마 괜찮을 너에게-루시"는 U+FE0F 유무와 관계없이 결과 0건(제목만으로도 0건), "우리(IN ANOTHER LIFE)-도경수(D.O.)"는 U+200B 유무와 관계없이 첫 결과가 KY.29956 "내일의 우리"로 같았다. 이 표본에서는 보이지 않는 문자가 검색 결과를 바꾸지 않았다 — "결과 없음"은 실제로 채널에 영상이 없어서일 가능성이 크다. 정규화는 AI 비교·완전 일치 판정 쪽 보호로 유지
+- 2026-12-18: `apps/web/ky-invisible-chars-check.sql` 작성 — 조회 4종(영향 곡 수, num_ky 빈 곡의 실패 목록 여부를 생성 90일 기준으로 분리, 문자별 분포, 표본 20곡) + 주석 처리된 선택 정리 문(90일 지난 영향 곡을 실패 목록에서 삭제, 실행 전 사용자 확인). 로컬 Postgres 16 임시 테이블로 문법·결과 확인함
+- 2026-12-18: 사용자 작업 대기: apps/web/ky-invisible-chars-check.sql 실행해 규모 확인
