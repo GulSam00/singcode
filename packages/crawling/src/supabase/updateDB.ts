@@ -1,4 +1,4 @@
-import { Song } from '@/types';
+import { KySaveResult, Song } from '@/types';
 
 import { getClient } from './getClient';
 
@@ -93,15 +93,24 @@ export const updateSongKoTranslationDB = async (
   return true;
 };
 
-/** 곡 하나의 금영 번호를 바꾼다(null이면 지움). 실패하면 false. */
-export const updateSongKyNumDB = async (id: string, numKy: string | null): Promise<boolean> => {
+// Postgres unique_violation. songs.num_ky에는 unique 제약(songs_num_ky_key)이 있다.
+const PG_UNIQUE_VIOLATION = '23505';
+
+/**
+ * 곡 하나의 금영 번호를 바꾼다(null이면 지움).
+ * 다른 곡이 이미 가진 번호면 duplicate, 그 밖의 DB 오류는 error.
+ */
+export const updateSongKyNumDB = async (
+  id: string,
+  numKy: string | null,
+): Promise<KySaveResult> => {
   const supabase = getClient();
 
   const { error } = await supabase.from('songs').update({ num_ky: numKy }).eq('id', id);
 
-  if (error) {
-    console.error('updateSongKyNumDB error:', id, error);
-    return false;
-  }
-  return true;
+  if (!error) return { status: 'ok' };
+  if (error.code === PG_UNIQUE_VIOLATION) return { status: 'duplicate' };
+
+  console.error('updateSongKyNumDB error:', id, error);
+  return { status: 'error', message: error.message };
 };

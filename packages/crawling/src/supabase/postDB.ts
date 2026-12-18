@@ -9,34 +9,84 @@ import {
 
 import { getClient } from './getClient';
 
-export async function postSongsDB(songs: Song[] | Song) {
+// Postgres unique_violation
+const PG_UNIQUE_VIOLATION = '23505';
+const NUM_TJ_LOOKUP_CHUNK = 200;
+
+/**
+ * postSongsDB 결과. 이미 있는 곡(duplicate)은 실패(failed)와 따로 센다 —
+ * 매일 같은 최신곡 목록을 다시 넣으므로 중복이 섞여 실패 수가 의미를 잃으면 장애를 감지할 수 없다.
+ */
+export interface PostSongsResult extends LogData<Song> {
+  duplicate: Song[];
+}
+
+/**
+ * 곡을 넣는다. 이미 있는 곡은 건너뛰고 duplicate로 돌려준다.
+ *
+ * `songs.num_tj`에 unique 제약이 있는지 저장소 안에서 확인할 수 없어(스키마 SQL이 없다)
+ * `upsert(..., { onConflict: 'num_tj' })`에 기대지 않는다. 대신
+ * 1) num_tj로 기존 곡을 먼저 조회해 걸러내고(제약이 없어도 같은 번호가 두 번 들어가지 않는다),
+ * 2) 나머지를 한 건씩 insert하며 23505(다른 unique 제약 위반)도 중복으로 분류한다.
+ * 기존 곡 조회 자체가 실패하면 그 묶음은 insert하지 않고 실패로 돌린다 — 중복 행이 생기는 것보다 낫다.
+ */
+export async function postSongsDB(songs: Song[] | Song): Promise<PostSongsResult> {
   const supabase = getClient();
   const songsArray = Array.isArray(songs) ? songs : [songs];
 
-  const results: LogData<Song> = {
-    success: [] as Song[],
-    failed: [] as { item: Song; error: any }[],
-  };
+  const results: PostSongsResult = { success: [], failed: [], duplicate: [] };
 
-  // 각 곡을 개별적으로 처리
+  // 1) num_tj로 이미 있는 곡 거르기
+  const existingNumTj = new Set<string>();
+  const lookupFailed = new Set<string>();
+  const numTjs = [...new Set(songsArray.map(song => song.num_tj).filter(Boolean))] as string[];
+
+  for (let i = 0; i < numTjs.length; i += NUM_TJ_LOOKUP_CHUNK) {
+    const chunk = numTjs.slice(i, i + NUM_TJ_LOOKUP_CHUNK);
+    const { data, error } = await supabase.from('songs').select('num_tj').in('num_tj', chunk);
+
+    if (error) {
+      console.error('postSongsDB num_tj 조회 실패:', error);
+      chunk.forEach(numTj => lookupFailed.add(numTj));
+      continue;
+    }
+    (data ?? []).forEach(row => {
+      if (row.num_tj) existingNumTj.add(String(row.num_tj));
+    });
+  }
+
+  // 2) 남은 곡을 한 건씩 넣기. 같은 호출 안에서 번호가 겹쳐도 한 번만 넣는다.
   for (const song of songsArray) {
-    try {
-      const { data, error } = await supabase.from('songs').insert(song).select();
+    const numTj = song.num_tj;
+    if (numTj && lookupFailed.has(numTj)) {
+      results.failed.push({ item: song, error: '기존 곡 조회 실패로 insert하지 않음' });
+      continue;
+    }
+    if (numTj && existingNumTj.has(numTj)) {
+      results.duplicate.push(song);
+      continue;
+    }
 
-      if (error) {
-        results.failed.push({ item: song, error });
-      } else {
+    try {
+      const { error } = await supabase.from('songs').insert(song);
+
+      if (!error) {
         results.success.push(song);
+        if (numTj) existingNumTj.add(numTj);
+      } else if (error.code === PG_UNIQUE_VIOLATION) {
+        results.duplicate.push(song);
+      } else {
+        results.failed.push({ item: song, error });
       }
     } catch (error) {
       results.failed.push({ item: song, error });
     }
   }
 
-  // 최종 결과 출력
   console.log(`
     총 ${songsArray.length}곡 중:
     - 성공: ${results.success.length}곡
+    - 이미 있음: ${results.duplicate.length}곡
     - 실패: ${results.failed.length}곡
   `);
 

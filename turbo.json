@@ -41,7 +41,9 @@
     "IG_CYCLE_ANCHOR",
     "IG_OUT_DIR",
     "IG_EDITIONS",
-    "IG_FROM_MANIFEST"
+    "IG_FROM_MANIFEST",
+    "RECENT_TJ_SEARCH_YM",
+    "RECENT_TJ_DRY_RUN"
   ],
   "tasks": {
     "build": {
