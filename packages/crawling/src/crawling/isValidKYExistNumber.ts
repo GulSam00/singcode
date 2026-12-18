@@ -3,6 +3,7 @@ import { Page } from 'puppeteer';
 
 import { KyNumberCheckResult } from '@/types';
 
+import { normalizeInvisible } from '../utils/normalizeInvisible';
 import { validateSongMatch } from '../utils/validateSongMatch';
 
 const KY_SEARCH_URL = 'https://kysing.kr/search/?category=1&keyword=';
@@ -51,11 +52,17 @@ export const checkKYNumber = async (
     return { status: 'not_found' };
   }
 
-  console.log(`(TJ 기준) 검색 쿼리 : ${title} - ${artist}`);
-  console.log(`(KY 노래방) 검색 결과 : ${foundTitle} - ${foundArtist}`);
+  // 보이지 않는 문자(U+200B·U+FE0F 등)는 양쪽 모두 지우고 비교한다. 완전 일치면 AI 호출도 생략된다.
+  const inputTitle = normalizeInvisible(title);
+  const inputArtist = normalizeInvisible(artist);
+  const kyTitle = normalizeInvisible(foundTitle);
+  const kyArtist = normalizeInvisible(foundArtist);
+
+  console.log(`(TJ 기준) 검색 쿼리 : ${inputTitle} - ${inputArtist}`);
+  console.log(`(KY 노래방) 검색 결과 : ${kyTitle} - ${kyArtist}`);
 
   try {
-    const isMatch = await validateSongMatch(title, artist, foundTitle, foundArtist);
+    const isMatch = await validateSongMatch(inputTitle, inputArtist, kyTitle, kyArtist);
     console.log(`AI 검증 결과 : ${isMatch ? '✅ 일치' : '❌ 불일치'}`);
     return { status: isMatch ? 'match' : 'mismatch', foundTitle, foundArtist };
   } catch (error) {

@@ -53,7 +53,8 @@ const main = async () => {
         }
         case 'clear': {
           console.log(`🗑️ 다른 곡 확인 → num_ky 삭제 (id ${song.id}, 기존 ${song.num_ky})`);
-          if (await updateSongKyNumDB(song.id, null)) counts.cleared++;
+          // null로 지우는 것이라 unique 위반은 나지 않는다. ok가 아니면 모두 DB 오류다.
+          if ((await updateSongKyNumDB(song.id, null)).status === 'ok') counts.cleared++;
           else counts.dbError++;
           break;
         }

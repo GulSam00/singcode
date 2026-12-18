@@ -168,3 +168,13 @@ export type KyNumberCheckResult =
   | { status: 'mismatch'; foundTitle: string; foundArtist: string }
   | { status: 'not_found' }
   | ScrapeError;
+
+/**
+ * 금영 번호 저장 결과.
+ * duplicate는 `songs_num_ky_key` unique 위반(23505) — 그 번호를 다른 곡이 이미 가지고 있다는 뜻이라
+ * 일시 오류가 아니라 "이 곡의 번호가 아님"으로 봐야 한다.
+ */
+export type KySaveResult =
+  | { status: 'ok' }
+  | { status: 'duplicate' }
+  | { status: 'error'; message: string };

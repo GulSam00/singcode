@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   decideCrawlAction,
+  decideSaveAction,
   decideVerifyAction,
   isWholeRunFailed,
   readPositiveIntEnv,
@@ -31,6 +32,20 @@ describe('decideCrawlAction', () => {
     expect(decideCrawlAction(found, match)).toBe('success');
     expect(decideCrawlAction(found, mismatch)).toBe('fail');
     expect(decideCrawlAction(found, notFound)).toBe('fail');
+  });
+});
+
+describe('decideSaveAction', () => {
+  it('저장되면 saved', () => {
+    expect(decideSaveAction({ status: 'ok' })).toBe('saved');
+  });
+
+  it('다른 곡이 이미 가진 번호(23505)면 실패로 기록해 매일 재시도되지 않게 한다', () => {
+    expect(decideSaveAction({ status: 'duplicate' })).toBe('fail');
+  });
+
+  it('그 밖의 DB 오류는 기록하지 않는다', () => {
+    expect(decideSaveAction({ status: 'error', message: 'network' })).toBe('dbError');
   });
 });
 

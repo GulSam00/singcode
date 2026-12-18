@@ -1,7 +1,7 @@
 ---
 id: 20261217-2353-ky-ai-match-false-positive
 title: 금영 번호 AI 검증이 다른 곡을 같은 곡으로 판정함
-status: todo
+status: doing
 priority: medium
 created: 2026-12-17
 external:
@@ -34,10 +34,16 @@ external:
   검색 쿼리와 AI 비교에 그대로 들어간다. 2026-12-18 실행에서 U+FE0F가 붙은 6곡 중 5곡이 "YouTube 결과 없음"이었다 —
   이 문자가 검색을 망쳐 **영구 실패로 쌓이는 원인**일 수 있다. 정규화는 `20261217-2142-recent-tj-api`와 같은 문제다.
 
+## 진행 범위 (2026-12-18 결정)
+
+**1단계(이번)**: 번호 중복(23505)을 실패로 기록 + 보이지 않는 문자 정규화. 브랜치 `fix/ky-match-normalize`.
+**2단계(나중)**: AI 판정 기준 강화, 기존 오답 규모 추정 — 1단계 효과를 본 뒤 판단.
+
 ## 완료 조건
 
-- [ ] `updateSongKyNumDB`의 unique 위반(23505)을 `fail`로 기록 (매일 재시도 방지)
-- [ ] 검색 쿼리·AI 비교 전에 U+200B·U+FE0F 등 보이지 않는 문자 제거. 기존 `songs` 데이터 규모 확인
+- [x] `updateSongKyNumDB`의 unique 위반(23505)을 `fail`로 기록 (매일 재시도 방지)
+- [x] 검색 쿼리·AI 비교 전에 U+200B·U+FE0F 등 보이지 않는 문자 제거
+- [ ] 기존 `songs` 데이터 규모 확인 (`apps/web/ky-invisible-chars-check.sql`, 사용자 실행 필요)
 
 - [ ] `validateSongMatch` 프롬프트·모델 점검: 제목이 부분만 겹치는 경우를 불일치로 보게. 판정 근거를 로그로 남김
 - [ ] 제목 정규화(괄호 부제·보이지 않는 문자 제거) 후 문자열 유사도를 1차로 보고, AI는 애매한 경우에만 쓰는 방식 검토
@@ -47,3 +53,9 @@ external:
 
 - 2026-12-17: 등록 (later). #362 머지 후 실행 로그 확인 중 발견
 - 2026-12-18: 정정 — 29956은 unique 위반으로 저장되지 않았다. 대신 이 곡이 매일 재시도되는 문제와, U+FE0F가 YouTube 검색을 망치는 정황 추가. 매일 반복되므로 todo로 올림
+- 2026-12-18: 1단계 착수 (사용자). 브랜치 `fix/ky-match-normalize`
+- 2026-12-18: 번호 중복 처리 — `updateSongKyNumDB`가 `ok | duplicate | error`를 돌려주고, 수집 배치는 duplicate를 `upsertInvalidKYSongDB`로 실패 기록(`decideSaveAction`, 테스트 추가)
+- 2026-12-18: 보이지 않는 문자 정규화 — `utils/normalizeInvisible.ts`(U+200B~200D, U+2060, U+FEFF, U+FE00~FE0F, U+00AD 제거 + 공백 정리). YouTube 검색어(`crawlYoutube`)와 AI 비교 양쪽(`checkKYNumber`, 수집·검증 배치 공통)에 적용. DB 값은 바꾸지 않음
+- 2026-12-18: YouTube 실측(Puppeteer, @KARAOKEKY 채널 검색) — "아마 괜찮을 너에게-루시"는 U+FE0F 유무와 관계없이 결과 0건(제목만으로도 0건), "우리(IN ANOTHER LIFE)-도경수(D.O.)"는 U+200B 유무와 관계없이 첫 결과가 KY.29956 "내일의 우리"로 같았다. 이 표본에서는 보이지 않는 문자가 검색 결과를 바꾸지 않았다 — "결과 없음"은 실제로 채널에 영상이 없어서일 가능성이 크다. 정규화는 AI 비교·완전 일치 판정 쪽 보호로 유지
+- 2026-12-18: `apps/web/ky-invisible-chars-check.sql` 작성 — 조회 4종(영향 곡 수, num_ky 빈 곡의 실패 목록 여부를 생성 90일 기준으로 분리, 문자별 분포, 표본 20곡) + 주석 처리된 선택 정리 문(90일 지난 영향 곡을 실패 목록에서 삭제, 실행 전 사용자 확인). 로컬 Postgres 16 임시 테이블로 문법·결과 확인함
+- 2026-12-18: 사용자 작업 대기: apps/web/ky-invisible-chars-check.sql 실행해 규모 확인
