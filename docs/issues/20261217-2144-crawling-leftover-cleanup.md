@@ -1,7 +1,7 @@
 ---
 id: 20261217-2144-crawling-leftover-cleanup
 title: 크롤링 패키지 잔여 정리 (커밋된 로그·안 쓰는 의존성·export)
-status: todo
+status: done
 priority: low
 created: 2026-12-17
 external:
@@ -21,11 +21,16 @@ external:
 
 ## 완료 조건
 
-- [ ] `artist*Log.txt` 3개 삭제 후 루트 `.gitignore` `# Crawling` 섹션에 추가
-- [ ] `ts-node`·`tsup` 제거 (lockfile 갱신, 무관한 패키지가 함께 올라가지 않게 확인)
-- [ ] 안 쓰는 export 제거 전 저장소 전체 참조 재확인
-- [ ] `pnpm --filter crawling lint`, `tsc --noEmit`, `test` 통과
+- [x] `artist*Log.txt` 3개 삭제 후 루트 `.gitignore` `# Crawling` 섹션에 추가
+- [x] `ts-node`·`tsup` 제거 (lockfile 갱신, 무관한 패키지가 함께 올라가지 않게 확인)
+- [x] 안 쓰는 export 제거 전 저장소 전체 참조 재확인
+- [x] `pnpm --filter crawling lint`, `tsc --noEmit`, `test` 통과
 
 ## 로그
 
 - 2026-12-17: 등록 (크롤링 검토 결과 묶음 4)
+- 2026-12-18: 착수 (브랜치 `chore/crawling-leftover-cleanup`)
+- 2026-12-18: `artist*Log.txt` 3개 삭제·`.gitignore` 추가. 세 스크립트는 `appendFileSync`로 쓰기만 하고 읽지 않는다. 아티팩트 업로드는 `backfill_artists.yml`뿐이며 `if-no-files-found: ignore`라 영향 없다
+- 2026-12-18: `ts-node`·`tsup` 제거. 크롤링 스크립트·설정 어디에서도 호출하지 않는다(모두 `tsx`). 다른 패키지(`open-api`·`constants`)가 계속 써서 lockfile은 crawling importer 항목 6줄만 빠졌다. `--frozen-lockfile` 통과
+- 2026-12-18: 안 쓰는 export 제거 — `getSongsJpnDB`·`getSongsAllDB`·`updateSongsJpnDB`·`parseJapaneseText`·`ArgList`. 이걸 지우며 참조가 0이 된 `TransSong`·`containsJapanese`도 함께 뺐다. `ArtistNameSet`은 `types.ts`가 아니라 `utils/musicbrainz.ts`에 있고 `getArtistNameSet`의 반환 타입이라 남겼다. `_archive/removeDeadTjSongs.ts`는 임시 include로 `tsc` 통과
+- 2026-12-18: 완료. lint 0 errors, `tsc --noEmit`, `test`(26) 통과

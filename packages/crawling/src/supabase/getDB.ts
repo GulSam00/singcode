@@ -6,41 +6,9 @@ import {
   JpopTranslationTarget,
   KyCrawlTarget,
   KyVerifyTarget,
-  TransSong,
 } from '@/types';
-import { containsJapanese } from '@/utils/parseString';
 
 import { getClient } from './getClient';
-
-export async function getSongsJpnDB() {
-  const supabase = getClient();
-
-  // artist 정렬
-  const { data, error } = await supabase
-    .from('songs')
-    .select('id, title, artist, num_tj, num_ky')
-    .order('title', { ascending: false });
-
-  if (error) throw error;
-
-  const hasJapaneseData: TransSong[] = [];
-
-  data.forEach(song => {
-    const newSong: TransSong = { ...song, isTitleJp: false, isArtistJp: false };
-    // if (song.title && containsJapanese(song.title)) {
-    //   // song 속성 추가
-    //   newSong.isTitleJp = true;
-    // }
-    if (song.artist && containsJapanese(song.artist)) {
-      newSong.isArtistJp = true;
-    }
-    if (newSong.isTitleJp || newSong.isArtistJp) {
-      hasJapaneseData.push(newSong);
-    }
-  });
-
-  return hasJapaneseData;
-}
 
 export interface KyCrawlTargetOptions {
   limit: number;
@@ -79,20 +47,6 @@ export async function getKyVerifyTargetsDB(limit: number): Promise<KyVerifyTarge
   if (error) throw error;
 
   return (data ?? []) as KyVerifyTarget[];
-}
-
-export async function getSongsAllDB(max: number = 100000) {
-  const supabase = getClient();
-
-  const { data, error } = await supabase
-    .from('songs')
-    .select('id, title, artist')
-    .order('created_at', { ascending: false })
-    .limit(max);
-
-  if (error) throw error;
-
-  return data;
 }
 
 // num_tj 기준 매칭을 위해 전체 곡을 num_tj 포함하여 조회
