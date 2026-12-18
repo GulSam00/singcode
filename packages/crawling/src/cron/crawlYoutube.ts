@@ -13,6 +13,7 @@ import {
   isWholeRunFailed,
   readPositiveIntEnv,
 } from '@/utils/kyBatch';
+import { normalizeInvisible } from '@/utils/normalizeInvisible';
 
 // num_ky가 빈 곡에 YouTube @KARAOKEKY 채널 검색으로 금영 번호를 찾아 채운다.
 // 대상 선정·재시도 정책은 DB 함수 get_ky_crawl_targets(apps/web/ky-invalid-retry.sql)에 있다.
@@ -106,7 +107,9 @@ const main = async () => {
     const page = await browser.newPage();
 
     for (const [i, target] of targets.entries()) {
-      const query = `${target.title}-${target.artist}`;
+      // TJ 제목·가수에 섞인 U+200B·U+FE0F 같은 보이지 않는 문자가 YouTube 검색을 망친다.
+      // DB 값은 그대로 두고 검색어만 정리한다. AI 비교 쪽 정리는 checkKYNumber가 한다.
+      const query = `${normalizeInvisible(target.title)}-${normalizeInvisible(target.artist)}`;
       console.log(`[${i + 1}/${targets.length}] 검색 중: ${query}`);
 
       const search = await searchYoutube(page, query);

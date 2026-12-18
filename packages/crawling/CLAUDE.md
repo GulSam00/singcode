@@ -103,6 +103,9 @@ crawlYoutubeVerify.ts (pnpm ky-verify)
 - 환경변수: `KY_CRAWL_LIMIT`(기본 500), `KY_VERIFY_LIMIT`(1000), `KY_RECENT_DAYS`(90), `KY_RETRY_DAYS`(7), `KY_MAX_TRIES`(5).
 - **번호 중복(23505, `songs_num_ky_key`)은 실패다.** 그 번호를 다른 곡이 이미 가졌으니 이 곡의 번호가 아니다(대개 AI 오판정).
   DB 오류로 두면 실패 목록에 들어가지 않아 같은 곡이 **매일** 검색·AI 판정·저장 실패를 반복한다. 다른 DB 오류는 기록하지 않는다.
+- **보이지 않는 문자는 검색·비교 전에 지운다**(`utils/normalizeInvisible.ts`). TJ 제목·가수에 U+200B(폭 없는 공백)·U+FE0F(이체자 선택자)
+  등이 섞여 있다. YouTube 검색어와 `checkKYNumber`의 AI 비교 양쪽(TJ·금영 값 모두)에 적용하고, `songs`의 DB 값은 바꾸지 않는다.
+  이모지 글자와 한글·가나·한자는 남긴다.
 - 처리한 곡이 모두 오류였거나 대상 조회 RPC가 실패하면 exit code 1로 끝난다(Actions 빨간불).
 
 ### 핵심 패턴: 진행 상태 저장 (체크포인트)

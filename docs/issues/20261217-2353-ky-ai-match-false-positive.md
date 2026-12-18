@@ -42,7 +42,8 @@ external:
 ## 완료 조건
 
 - [x] `updateSongKyNumDB`의 unique 위반(23505)을 `fail`로 기록 (매일 재시도 방지)
-- [ ] 검색 쿼리·AI 비교 전에 U+200B·U+FE0F 등 보이지 않는 문자 제거. 기존 `songs` 데이터 규모 확인
+- [x] 검색 쿼리·AI 비교 전에 U+200B·U+FE0F 등 보이지 않는 문자 제거
+- [ ] 기존 `songs` 데이터 규모 확인 (`apps/web/ky-invisible-chars-check.sql`, 사용자 실행 필요)
 
 - [ ] `validateSongMatch` 프롬프트·모델 점검: 제목이 부분만 겹치는 경우를 불일치로 보게. 판정 근거를 로그로 남김
 - [ ] 제목 정규화(괄호 부제·보이지 않는 문자 제거) 후 문자열 유사도를 1차로 보고, AI는 애매한 경우에만 쓰는 방식 검토
@@ -54,3 +55,5 @@ external:
 - 2026-12-18: 정정 — 29956은 unique 위반으로 저장되지 않았다. 대신 이 곡이 매일 재시도되는 문제와, U+FE0F가 YouTube 검색을 망치는 정황 추가. 매일 반복되므로 todo로 올림
 - 2026-12-18: 1단계 착수 (사용자). 브랜치 `fix/ky-match-normalize`
 - 2026-12-18: 번호 중복 처리 — `updateSongKyNumDB`가 `ok | duplicate | error`를 돌려주고, 수집 배치는 duplicate를 `upsertInvalidKYSongDB`로 실패 기록(`decideSaveAction`, 테스트 추가)
+- 2026-12-18: 보이지 않는 문자 정규화 — `utils/normalizeInvisible.ts`(U+200B~200D, U+2060, U+FEFF, U+FE00~FE0F, U+00AD 제거 + 공백 정리). YouTube 검색어(`crawlYoutube`)와 AI 비교 양쪽(`checkKYNumber`, 수집·검증 배치 공통)에 적용. DB 값은 바꾸지 않음
+- 2026-12-18: YouTube 실측(Puppeteer, @KARAOKEKY 채널 검색) — "아마 괜찮을 너에게-루시"는 U+FE0F 유무와 관계없이 결과 0건(제목만으로도 0건), "우리(IN ANOTHER LIFE)-도경수(D.O.)"는 U+200B 유무와 관계없이 첫 결과가 KY.29956 "내일의 우리"로 같았다. 이 표본에서는 보이지 않는 문자가 검색 결과를 바꾸지 않았다 — "결과 없음"은 실제로 채널에 영상이 없어서일 가능성이 크다. 정규화는 AI 비교·완전 일치 판정 쪽 보호로 유지
