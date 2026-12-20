@@ -1,7 +1,7 @@
 ---
 id: 20261217-2143-crawling-workflow-hardening
 title: 크롤링 워크플로 공통 개선 (설치 범위·타임아웃·권한·실행 주기)
-status: todo
+status: doing
 priority: medium
 created: 2026-12-17
 external:
@@ -45,3 +45,4 @@ external:
 
 - 2026-12-17: 등록 (크롤링 검토 결과 묶음 3)
 - 2026-12-17: 예약 실행이 7.5~8시간 늦게 시작한 것을 확인해 "예약 시각을 정각이 아닌 분으로" 항목 추가
+- 2026-12-20: 착수 (브랜치 `chore/crawling-workflow-hardening`)
