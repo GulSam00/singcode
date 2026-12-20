@@ -9,9 +9,20 @@ on:
         description: "최근 N일 이내 등록된 곡만 대상으로 함 (비워두면 전체 곡 대상 백필)"
         required: false
 
+# 이 워크플로는 저장소에 push하지 않는다(DB만 갱신). 읽기 권한이면 충분하다.
+permissions:
+  contents: read
+
+# 같은 워크플로가 겹쳐 돌지 않게 한다. 진행 중인 실행은 취소하지 않고, 새 실행은 끝날 때까지 대기한다.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   run-npm-task:
     runs-on: ubuntu-latest
+    # 스케줄(35일치 증분)은 몇 분이면 끝난다. 전체 백필 수동 실행을 고려해 넉넉히 둔다.
+    timeout-minutes: 120
 
     steps:
       - uses: actions/checkout@v4

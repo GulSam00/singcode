@@ -5,9 +5,20 @@ on:
     - cron: "0 1 1 * *" # 매달 1일 KST 오전 10:00 실행 (UTC+9 → UTC 01:00)
   workflow_dispatch:
 
+# 이 워크플로는 저장소에 push하지 않는다(DB만 갱신). 읽기 권한이면 충분하다.
+permissions:
+  contents: read
+
+# 같은 워크플로가 겹쳐 돌지 않게 한다. 진행 중인 실행은 취소하지 않고, 새 실행은 끝날 때까지 대기한다.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   run-npm-task:
     runs-on: ubuntu-latest
+    # 평소 1분 안팎.
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v4
