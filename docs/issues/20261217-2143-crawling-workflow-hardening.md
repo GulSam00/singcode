@@ -31,18 +31,22 @@ external:
 
 ## 완료 조건
 
-- [ ] 실행 로그로 현재 설치 범위·시간 확인 (전체 워크스페이스 설치 여부, Chrome 다운로드 시간)
-- [ ] 공통 설정을 composite action으로 분리하고 8개 워크플로에 적용
-- [ ] `--frozen-lockfile --filter`, pnpm 캐시, `PUPPETEER_SKIP_DOWNLOAD` 적용
-- [ ] `timeout-minutes`, `concurrency`, 권한 최소화
-- [ ] Node 22, `pnpm/action-setup@v4`로 올림
-- [ ] `translation_jpn` 주 2회, `update_ky_youtube` 주 1회로 주기 변경 (요일 확정)
-- [ ] 예약 시각을 정각이 아닌 분으로 이동
+- [x] 실행 로그로 현재 설치 범위·시간 확인 (전체 워크스페이스 설치 여부, Chrome 다운로드 시간)
+- [x] 공통 설정을 composite action으로 분리하고 8개 워크플로에 적용
+- [x] `--frozen-lockfile --filter`, pnpm 캐시, `PUPPETEER_SKIP_DOWNLOAD` 적용
+- [x] `timeout-minutes`, `concurrency`, 권한 최소화
+- [x] Node 22, `pnpm/action-setup@v4`로 올림
+- [x] `translation_jpn` 주 2회, `update_ky_youtube` 주 1회로 주기 변경 (요일 확정)
+- [x] 예약 시각을 정각이 아닌 분으로 이동
 - [ ] 수동 실행(`workflow_dispatch`)으로 각 워크플로 1회 확인
-- [ ] `packages/crawling/CLAUDE.md` 워크플로 표 갱신 (`translation_jpn`·`backfill_artists` 누락분 포함)
+- [x] `packages/crawling/CLAUDE.md` 워크플로 표 갱신 (`translation_jpn`·`backfill_artists` 누락분 포함)
 
 ## 로그
 
 - 2026-12-17: 등록 (크롤링 검토 결과 묶음 3)
 - 2026-12-17: 예약 실행이 7.5~8시간 늦게 시작한 것을 확인해 "예약 시각을 정각이 아닌 분으로" 항목 추가
 - 2026-12-20: 착수 (브랜치 `chore/crawling-workflow-hardening`)
+- 2026-12-20: 실행 로그 확인(2026-12-19 `update_ky_youtube` 잡) — `pnpm install`이 `Scope: all 10 workspace projects`로 1,102개 패키지를 전부 설치, 설치 단계 26초 중 Chrome·headless shell 다운로드가 약 10초. 다른 잡의 설치 단계는 14~23초. 예약 실행은 12월 내내 정시보다 4~8시간 늦게 시작했다
+- 2026-12-20: composite action `.github/actions/setup-crawling` 추가, 8개 워크플로 적용. `--filter '@repo/crawling...'`는 pnpm 9.0.0(루트 `packageManager`)에서 무시돼 전체 설치되므로 pnpm 9 최신판(9.15.9, 로컬 측정 309개)을 쓰도록 했다. pnpm store 캐시가 Puppeteer postinstall을 건너뛰게 만드는 문제(side-effects-cache)를 로컬에서 재현해 설치 시 꺼 두고, Puppeteer 워크플로는 `puppeteer browsers install chrome`을 한 번 더 돈다
+- 2026-12-20: 타임아웃·`concurrency`·`contents: read` 적용, cron을 정각에서 이동, `translation_jpn` 월·목 KST 19:23, `update_ky_youtube` 목 KST 23:43로 변경. YAML 파싱·actionlint 1.7.7 통과
+- 2026-12-20: 사용자 작업 대기: 머지 후 각 워크플로 수동 실행 확인

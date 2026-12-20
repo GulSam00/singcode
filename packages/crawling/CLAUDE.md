@@ -246,15 +246,24 @@ IG_FROM_MANIFEST=out/instagram/2026-10-08/manifest.json pnpm ig-recent-images
 
 ### GitHub Actions 워크플로우
 
-| 워크플로우 파일                | 스케줄 (UTC)      | 실행 스크립트                                          |
-| ------------------------------ | ----------------- | ------------------------------------------------------ |
-| `crawl_recent_tj.yml`          | 매일 14:00        | `pnpm recent-tj` + `pnpm tj-badges`                    |
-| `crawl_tj_chart.yml`           | 매달 1일 01:00    | `pnpm tj-chart`                                        |
-| `update_ky_youtube.yml`        | 매일 14:00        | `pnpm ky-youtube`                                      |
-| `verify_ky_youtube.yml`        | 매주 월요일 14:00 | `pnpm ky-verify`                                       |
-| `finalize_artist_of_month.yml` | 매일 15:10        | `pnpm finalize-artist` + `pnpm backfill-artist-images` |
+| 워크플로우 파일                | 스케줄 (UTC)     | 스케줄 (KST)     | 타임아웃 | 실행 스크립트                                          |
+| ------------------------------ | ---------------- | ---------------- | -------- | ------------------------------------------------------ |
+| `crawl_recent_tj.yml`          | 매일 14:17       | 매일 23:17       | 30분     | `pnpm recent-tj` + `pnpm tj-badges`                    |
+| `translation_jpn.yml`          | 월·목 10:23      | 월·목 19:23      | 60분     | `pnpm trans-jpn`                                       |
+| `update_ky_youtube.yml`        | 목 14:43         | 목 23:43         | 60분     | `pnpm ky-youtube`                                      |
+| `verify_ky_youtube.yml`        | 월 14:37         | 월 23:37         | 60분     | `pnpm ky-verify`                                       |
+| `finalize_artist_of_month.yml` | 매일 15:13       | 매일 00:13       | 20분     | `pnpm finalize-artist` + `pnpm backfill-artist-images` |
+| `crawl_tj_chart.yml`           | 매달 1일 01:27   | 매달 1일 10:27   | 30분     | `pnpm tj-chart`                                        |
+| `backfill_artists.yml`         | 매달 1일 01:47   | 매달 1일 10:47   | 120분    | `pnpm backfill-artists` (스케줄은 최근 35일치만)       |
+| `crawl_tj_all_number.yml`      | 없음 (수동 전용) | 없음 (수동 전용) | 360분    | `pnpm tj-all-number` (1만 단위 10구간 matrix)          |
 
-모든 워크플로우는 스케줄 + `workflow_dispatch`(수동) 양쪽으로 실행 가능하다.
+모든 워크플로우는 `workflow_dispatch`(수동)로도 실행할 수 있다.
+
+- **예약 시각은 정각을 피한다.** 정각 예약은 GitHub 쪽 혼잡으로 몇 시간씩 늦게 시작하는 일이 잦다(2026-12 실측 4~8시간). 새 워크플로도 17·23·37·43분처럼 겹치지 않는 분을 고른다.
+- **공통 설정은 composite action `.github/actions/setup-crawling`이다.** 체크아웃 다음에 이 액션 하나로 pnpm·Node 22(pnpm 캐시)·의존성 설치·`.env` 작성을 한다. 설치는 `pnpm install --frozen-lockfile --filter '@repo/crawling...'`라 crawling과 `@repo/constants`만 받는다(Next.js 등 웹앱 의존성 제외). 비밀값은 `with:` 입력으로 넘긴다.
+- **Puppeteer Chrome은 `puppeteer: "true"`인 워크플로만 받는다** — 지금은 `update_ky_youtube`·`verify_ky_youtube`뿐이다(`crawlYoutube*.ts` → `crawling/isValidKYExistNumber.ts`). 나머지는 `PUPPETEER_SKIP_DOWNLOAD=true`로 건너뛴다. 새 스크립트가 Puppeteer를 쓰면 그 워크플로에서 입력을 켠다.
+- pnpm 버전은 루트 `packageManager`(9.0.0)가 아니라 pnpm 9 최신판이다. 9.0.0은 lockfile이 최신이면 `--filter`를 무시하고 전체를 설치한다. 자세한 이유는 액션 파일 주석에 있다.
+- 모든 워크플로는 `permissions: contents: read`(push하지 않는다), `concurrency: ${{ github.workflow }}`(겹치면 대기, 취소 안 함), `timeout-minutes`를 둔다.
 
 `crawl_tj_all_number.yml`은 **수동 전용**이다(`pnpm tj-all-number`, 1만 단위 10구간 matrix). Actions가 멈췄던 기간의 신곡은 먼저 `crawl_recent_tj.yml`을 `search_ym`(시작 월)으로 수동 실행해 메운다. 월별 신곡 API에 잡히지 않는 오래된 누락은 이 워크플로로 번호를 전수 훑는다. 진행 파일은 러너에만 남아 매 실행이 구간 처음부터 돈다.
 
