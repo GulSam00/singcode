@@ -1,7 +1,7 @@
 ---
 id: 20261216-0053-tosing-badges-missing
 title: 부를 곡(/tosing) 목록에 버전 뱃지가 안 나옴
-status: later
+status: doing
 priority: low
 created: 2026-12-16
 external:
@@ -31,3 +31,4 @@ external:
 ## 로그
 
 - 2026-12-16: 등록 (later)
+- 2026-12-20: 착수 (doing) — 브랜치 `fix/tosing-badges`
