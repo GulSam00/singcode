@@ -2,7 +2,8 @@ name: Crawl TJ Chart
 
 on:
   schedule:
-    - cron: "0 1 1 * *" # 매달 1일 KST 오전 10:00 실행 (UTC+9 → UTC 01:00)
+    # 매달 1일 KST 10:27 (UTC 01:27). 정각은 GitHub 쪽 혼잡으로 늦게 시작하는 일이 잦아 피한다.
+    - cron: "27 1 1 * *"
   workflow_dispatch:
 
 # 이 워크플로는 저장소에 push하지 않는다(DB만 갱신). 읽기 권한이면 충분하다.

@@ -2,7 +2,9 @@ name: Update ky by Youtube
 
 on:
   schedule:
-    - cron: "0 14 * * *" # 한국 시간 23:00 실행 (UTC+9 → UTC 14:00)
+    # 매주 목요일 KST 23:43 (UTC 목 14:43). 검증(verify_ky_youtube)은 월요일이라 요일을 나눴다.
+    # 주 1회로 줄인 이유: Actions 사용 시간 최대 후보이고, 금영 신곡 번호가 등록될 시간도 벌어 준다.
+    - cron: "43 14 * * 4"
   workflow_dispatch:
 
 # 이 워크플로는 저장소에 push하지 않는다(DB만 갱신). 읽기 권한이면 충분하다.

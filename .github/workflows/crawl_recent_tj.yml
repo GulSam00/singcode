@@ -2,7 +2,8 @@ name: Crawl Recent TJ Songs
 
 on:
   schedule:
-    - cron: "0 14 * * *" # 한국 시간 23:00 실행 (UTC+9 → UTC 14:00)
+    # 매일 KST 23:17 (UTC 14:17). 정각은 GitHub 쪽 혼잡으로 늦게 시작하는 일이 잦아 피한다.
+    - cron: "17 14 * * *"
   workflow_dispatch:
     inputs:
       search_ym:

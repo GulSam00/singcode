@@ -2,7 +2,9 @@ name: Translation J-POP Songs
 
 on:
   schedule:
-    - cron: "0 10 * * *" # 매일 한국 시간 19:00 실행 (UTC+9 → UTC 10:00)
+    # 매주 월·목 KST 19:23 (UTC 10:23). 미번역 곡은 다음 실행이 처리하므로 주 2회로도 누락이 없다
+    # (반영이 3~4일 늦어질 뿐). 매 실행 중국곡 약 2,100곡을 다시 조회·스킵하는 낭비도 줄어든다.
+    - cron: "23 10 * * 1,4"
   workflow_dispatch:
     inputs:
       limit:

@@ -2,7 +2,9 @@ name: Backfill Artists
 
 on:
   schedule:
-    - cron: "0 1 1 * *" # 매달 1일 KST 오전 10:00 실행 (UTC+9 → UTC 01:00) — 최근 35일치만 증분 반영
+    # 매달 1일 KST 10:47 (UTC 01:47) — 최근 35일치만 증분 반영.
+    # 정각을 피한다: 정각 예약은 GitHub 쪽 혼잡으로 몇 시간씩 늦게 시작하는 일이 잦다.
+    - cron: "47 1 1 * *"
   workflow_dispatch:
     inputs:
       since_days:
