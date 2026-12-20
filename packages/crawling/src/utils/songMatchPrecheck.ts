@@ -50,6 +50,30 @@ const FEAT_TAIL = /\s(?:feat\.?|ft\.|featuring)\s.*$/i;
 const MARKER =
   /^(?:feat\.?|ft\.?|featuring|with|prod\.?|from|sung by|원곡|드라마|영화|애니|게임|웹툰)\b|\b(?:ost|o\.s\.t|remix|ver\.?|version|inst\.?|instrumental|mr|live|acoustic|edit|remaster(?:ed)?|part\.?\s*\d+|pt\.?\s*\d+)\b|ost$|버전$|삽입곡$|주제곡$|테마$/i;
 
+// 괄호 속 버전 표기. 같은 곡이라도 반주 번호가 따로 있는 경우가 많아, 한쪽에만 있으면 규칙으로 일치를 확정하지 않는다.
+const VERSION =
+  /\b(remix|live|inst|instrumental|mr|acoustic|edit|remaster(?:ed)?|ver|version)\b|버전|라이브|리믹스/gi;
+
+/** 괄호 속에서 찾은 버전 표기 집합 (정렬된 문자열, 비교용) */
+const versionKey = (inner: string[]): string => {
+  const tags = new Set<string>();
+  for (const content of inner) {
+    for (const m of content.toLowerCase().matchAll(VERSION)) {
+      const tag = m[0];
+      tags.add(
+        tag === 'instrumental'
+          ? 'inst'
+          : tag.startsWith('remaster')
+            ? 'remaster'
+            : tag === 'version'
+              ? 'ver'
+              : tag,
+      );
+    }
+  }
+  return [...tags].sort().join(',');
+};
+
 /** 비교용 정규화: 보이지 않는 문자 제거, NFKC, 소문자, 따옴표 통일 */
 const basic = (text: string): string =>
   normalizeInvisible(text).normalize('NFKC').toLowerCase().replace(QUOTES, "'");
@@ -64,6 +88,8 @@ type Parts = {
   flat: string;
   /** 괄호 속 내용들 (compact) */
   inner: string[];
+  /** 괄호 속 버전 표기 (remix·live 등) */
+  version: string;
 };
 
 const split = (raw: string): Parts => {
@@ -75,7 +101,9 @@ const split = (raw: string): Parts => {
   });
   const core = compact(outside.replace(FEAT_TAIL, ''));
   const flat = compact(text);
+  const version = versionKey(inner);
   return {
+    version,
     // "(여자)아이들"처럼 괄호를 빼면 비는 경우가 있어 그때는 전체를 쓴다
     core: core || flat,
     flat,
@@ -119,7 +147,14 @@ export const precheckSongMatch = (
   const titleRelation = compareTitles(inputTitle, foundTitle);
   const artistRelation = compareArtists(inputArtist, foundArtist);
 
-  if ((titleRelation === 'equal' || titleRelation === 'alt') && artistRelation === 'equal') {
+  // "Song" ↔ "Song (Remix)"처럼 버전 표기만 다르면 핵심 제목은 같아도 다른 반주 번호일 수 있다.
+  const sameVersion = split(inputTitle).version === split(foundTitle).version;
+
+  if (
+    (titleRelation === 'equal' || titleRelation === 'alt') &&
+    artistRelation === 'equal' &&
+    sameVersion
+  ) {
     return {
       verdict: 'match',
       titleRelation,
@@ -131,7 +166,7 @@ export const precheckSongMatch = (
     verdict: 'ambiguous',
     titleRelation,
     artistRelation,
-    reason: `제목 ${titleRelation}, 가수 ${artistRelation} → AI 판정`,
+    reason: `제목 ${titleRelation}, 가수 ${artistRelation}${sameVersion ? '' : ', 버전 표기 다름'} → AI 판정`,
   };
 };
 

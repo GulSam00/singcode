@@ -82,6 +82,21 @@ describe('compareArtists', () => {
 });
 
 describe('precheckSongMatch', () => {
+  it('버전 표기(Remix·Live 등)가 한쪽에만 있으면 규칙으로 확정하지 않고 AI로 넘긴다', () => {
+    const remix = precheckSongMatch('Song', 'Artist', 'Song (Hotter Remix)', 'Artist');
+    expect(remix.verdict).toBe('ambiguous');
+    expect(remix.reason).toContain('버전 표기 다름');
+    expect(precheckSongMatch('노래 (Live)', '가수', '노래', '가수').verdict).toBe('ambiguous');
+    // 표기 조합이 조금이라도 다르면(live ↔ live+ver) 보수적으로 AI에 맡긴다
+    expect(precheckSongMatch('노래 (Live)', '가수', '노래(live ver.)', '가수').verdict).toBe(
+      'ambiguous',
+    );
+    // 양쪽 버전 표기가 같으면 그대로 match
+    expect(precheckSongMatch('노래 (Live)', '가수', '노래 (LIVE)', '가수').verdict).toBe('match');
+    // OST 표기는 버전이 아니다
+    expect(precheckSongMatch('노래(드라마OST)', '가수', '노래', '가수').verdict).toBe('match');
+  });
+
   it('제목·가수 모두 같으면 AI 없이 match', () => {
     expect(precheckSongMatch('파스텔', '이무진', '파스텔', '이무진').verdict).toBe('match');
     expect(
