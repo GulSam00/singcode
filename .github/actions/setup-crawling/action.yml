@@ -1,0 +1,84 @@
+name: Setup crawling
+description: >-
+  packages/crawling 실행 준비 — pnpm·Node 22 설정, @repo/crawling과 그 워크스페이스 의존성만 설치,
+  packages/crawling/.env 작성. actions/checkout은 호출하는 쪽에서 먼저 실행한다.
+
+inputs:
+  supabase-url:
+    description: SUPABASE_URL (secrets로 넘긴다)
+    required: true
+  supabase-key:
+    description: SUPABASE_KEY — service_role 키 (secrets로 넘긴다)
+    required: true
+  openai-api-key:
+    description: OPENAI_API_KEY. 번역·KY 스크립트만 쓴다. 비워두면 .env에 넣지 않는다
+    required: false
+    default: ""
+  puppeteer:
+    description: >-
+      "true"면 Puppeteer용 Chrome을 받는다. Puppeteer를 쓰는 스크립트(crawlYoutube, crawlYoutubeVerify)만 켠다.
+      그 외에는 PUPPETEER_SKIP_DOWNLOAD=true로 설치 때 Chrome 다운로드(약 10초)를 건너뛴다.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # 버전은 루트 package.json의 packageManager(pnpm@9.0.0)를 쓰지 않는다.
+    # 9.0.0은 lockfile이 최신일 때 --filter를 무시하고 워크스페이스 전체(1,102개, Next.js 포함)를 설치한다
+    # (9.15.9는 309개만 설치 — 로컬에서 비교 확인). action-setup@v4는 version 입력과 packageManager가
+    # 다르면 에러를 내므로, packageManager가 없는 crawling의 package.json을 읽게 하고 version: 9를 준다.
+    # 기존 워크플로(action-setup@v2, version: 9)와 같은 pnpm 9 최신판이 설치된다.
+    # 루트 packageManager를 9.15.9 이상으로 올리면 package_json_file·version 두 줄을 지우면 된다.
+    - name: Install pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        version: 9
+        package_json_file: packages/crawling/package.json
+        run_install: false
+
+    # cache: pnpm은 pnpm store를 pnpm-lock.yaml 해시로 캐시한다(pnpm이 먼저 설치돼 있어야 한다).
+    - name: Use Node.js 22
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+        cache: pnpm
+
+    # --filter '@repo/crawling...'는 crawling과 그 워크스페이스 의존성(@repo/constants)만 설치한다.
+    #
+    # side-effects-cache를 끄는 이유: pnpm은 postinstall 결과를 store에 기록해 두고 다음 설치 때
+    # postinstall을 다시 돌리지 않는다. Puppeteer의 Chrome은 store가 아닌 ~/.cache/puppeteer에 받으므로,
+    # 캐시된 store로 설치하면 postinstall이 건너뛰어져 Chrome이 없는 채로 끝난다(로컬에서 재현 확인).
+    - name: Install dependencies
+      shell: bash
+      env:
+        SKIP_BROWSER: ${{ inputs.puppeteer != 'true' }}
+        npm_config_side_effects_cache: "false"
+      run: |
+        if [ "$SKIP_BROWSER" = "true" ]; then
+          export PUPPETEER_SKIP_DOWNLOAD=true
+        fi
+        pnpm install --frozen-lockfile --filter '@repo/crawling...'
+
+    # postinstall이 이미 받았다면 바로 끝난다. 어떤 이유로든 postinstall이 건너뛰어졌을 때를 대비한 안전망.
+    - name: Install Puppeteer Chrome
+      if: ${{ inputs.puppeteer == 'true' }}
+      shell: bash
+      working-directory: packages/crawling
+      run: pnpm exec puppeteer browsers install chrome
+
+    # 값은 env로만 넘기고 출력하지 않는다(run에 ${{ }}로 직접 넣지 않는다).
+    - name: Create .env file
+      shell: bash
+      working-directory: packages/crawling
+      env:
+        SUPABASE_URL: ${{ inputs.supabase-url }}
+        SUPABASE_KEY: ${{ inputs.supabase-key }}
+        OPENAI_API_KEY: ${{ inputs.openai-api-key }}
+      run: |
+        : > .env
+        printf '%s\n' "SUPABASE_URL=$SUPABASE_URL" >> .env
+        printf '%s\n' "SUPABASE_KEY=$SUPABASE_KEY" >> .env
+        if [ -n "$OPENAI_API_KEY" ]; then
+          printf '%s\n' "OPENAI_API_KEY=$OPENAI_API_KEY" >> .env
+        fi
