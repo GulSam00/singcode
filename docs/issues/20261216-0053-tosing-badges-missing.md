@@ -23,12 +23,15 @@ external:
 
 ## 완료 조건
 
-- [ ] `api/songs/tosing/route.ts`의 `songs(...)` 임베드에 `badges` 추가
-- [ ] `/tosing` 응답 타입이 `badges`를 포함하는지 확인 (`Song`의 `badges?: string[] | null`)
+- [x] `api/songs/tosing/route.ts`의 `songs(...)` 임베드에 `badges` 추가
+- [x] `/tosing` 응답 타입이 `badges`를 포함하는지 확인 (`Song`의 `badges?: string[] | null`)
 - [ ] 로그인 상태 `/tosing`에서 MR·LIVE·60↑ 뱃지가 보이는지 확인
-- [ ] 같은 패턴으로 `badges`를 빠뜨린 `songs` 임베드가 더 있는지 점검 (예: 좋아요·저장 목록)
+- [x] 같은 패턴으로 `badges`를 빠뜨린 `songs` 임베드가 더 있는지 점검 (예: 좋아요·저장 목록)
 
 ## 로그
 
 - 2026-12-16: 등록 (later)
 - 2026-12-20: 착수 (doing) — 브랜치 `fix/tosing-badges`
+- 2026-12-20: `api/songs/tosing/route.ts` 임베드에 `badges` 추가. 응답 타입 `ToSingSong.songs: Song`이 이미 `badges?: string[] | null`을 가져 타입 변경 없음
+- 2026-12-20: 점검 — 뱃지를 그리는 화면(부를 곡·TJ 차트·최신곡·검색)의 쿼리는 이제 모두 `badges`를 가져온다. 좋아요·저장 목록(`api/songs/like`, `api/songs/save`)은 `songs(*)`를 받지만 매핑에서 `badges`를 버리는데, `/info/like`·`/info/save`가 뱃지를 그리지 않으므로 그대로 둠. 신고·홍보·관리자 신고·merge 임베드도 뱃지 미표시라 제외
+- 2026-12-20: 사용자 작업 대기: 배포 후 로그인 상태 /tosing에서 뱃지 확인
