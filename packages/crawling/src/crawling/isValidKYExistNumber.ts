@@ -18,7 +18,7 @@ const toMessage = (error: unknown) => (error instanceof Error ? error.message : 
  *
  * - error: 페이지를 못 받음(타임아웃·네트워크·HTTP 오류) 또는 AI 판정 실패. 호출부는 DB를 건드리지 않는다.
  * - not_found: 페이지는 정상인데 그 번호의 검색 결과가 비어 있음.
- * - mismatch: 결과가 있고 AI가 다른 곡이라고 판정함.
+ * - mismatch: 결과가 있고 다른 곡으로 판정함(불일치는 AI만 낸다 — 규칙 판정은 일치만 확정한다).
  * - match: 같은 곡.
  */
 export const checkKYNumber = async (
@@ -52,7 +52,7 @@ export const checkKYNumber = async (
     return { status: 'not_found' };
   }
 
-  // 보이지 않는 문자(U+200B·U+FE0F 등)는 양쪽 모두 지우고 비교한다. 완전 일치면 AI 호출도 생략된다.
+  // 보이지 않는 문자(U+200B·U+FE0F 등)는 양쪽 모두 지우고 비교한다. 규칙 판정으로 일치가 확정되면 AI 호출은 생략된다.
   const inputTitle = normalizeInvisible(title);
   const inputArtist = normalizeInvisible(artist);
   const kyTitle = normalizeInvisible(foundTitle);
@@ -62,9 +62,17 @@ export const checkKYNumber = async (
   console.log(`(KY 노래방) 검색 결과 : ${kyTitle} - ${kyArtist}`);
 
   try {
-    const isMatch = await validateSongMatch(inputTitle, inputArtist, kyTitle, kyArtist);
-    console.log(`AI 검증 결과 : ${isMatch ? '✅ 일치' : '❌ 불일치'}`);
-    return { status: isMatch ? 'match' : 'mismatch', foundTitle, foundArtist };
+    const decision = await validateSongMatch(
+      { title: inputTitle, artist: inputArtist },
+      { title: kyTitle, artist: kyArtist },
+    );
+    // 판정 경로와 근거를 남긴다. 오판정이 나오면 이 줄로 어느 단계가 왜 그렇게 봤는지 추적한다.
+    console.log(
+      `곡 일치 판정 : ${decision.same ? '✅ 일치' : '❌ 불일치'} ` +
+        `[${decision.path === 'ai' ? 'AI' : '규칙'} | 제목 ${decision.titleRelation}, 가수 ${decision.artistRelation}] ` +
+        decision.reason,
+    );
+    return { status: decision.same ? 'match' : 'mismatch', foundTitle, foundArtist };
   } catch (error) {
     return { status: 'error', message: `AI 판정 실패: ${toMessage(error)}` };
   }
