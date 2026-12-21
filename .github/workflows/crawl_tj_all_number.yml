@@ -3,12 +3,21 @@ name: Crawl All TJ Song By Number
 on:
   workflow_dispatch: # 수동 실행 전용
 
+# 이 워크플로는 저장소에 push하지 않는다(DB만 갱신). 읽기 권한이면 충분하다.
 permissions:
-  contents: write
+  contents: read
+
+# 같은 워크플로가 겹쳐 돌지 않게 한다. 진행 중인 실행은 취소하지 않고, 새 실행은 끝날 때까지 대기한다.
+# 잡이 아닌 워크플로 단위로 걸었으므로 한 실행 안의 matrix 10구간은 그대로 병렬로 돈다.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   run-npm-task:
     runs-on: ubuntu-latest
+    # 구간 하나가 6시간 잡 한도 안에 끝나도록 1만 단위로 나눴다. GitHub 호스티드 러너의 최대값(360분)을 그대로 명시한다.
+    timeout-minutes: 360
 
     # 6시간 잡 제한 안에서 전 대역을 커버하기 위해 1만 단위로 구간을 나눠 병렬 실행
     strategy:
@@ -32,26 +41,11 @@ jobs:
       - name: Checkout branch
         uses: actions/checkout@v4
 
-      - name: Use Node.js 20
-        uses: actions/setup-node@v4
+      - name: Setup crawling
+        uses: ./.github/actions/setup-crawling
         with:
-          node-version: "20"
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: 9
-          run_install: false
-
-      - name: Install dependencies
-        working-directory: packages/crawling
-        run: pnpm install
-
-      - name: Create .env file
-        working-directory: packages/crawling
-        run: |
-          echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" >> .env
-          echo "SUPABASE_KEY=${{ secrets.SUPABASE_KEY }}" >> .env
+          supabase-url: ${{ secrets.SUPABASE_URL }}
+          supabase-key: ${{ secrets.SUPABASE_KEY }}
 
       - name: run script - crawlAllTJSongByNumber.ts
         working-directory: packages/crawling
