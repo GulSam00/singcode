@@ -22,12 +22,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useSaveSongFolderQuery } from '@/queries/saveSongFolderQuery';
-import { SaveSongFolderList, SearchSong } from '@/types/song';
+import { SaveSongFolderList, Song } from '@/types/song';
 import { splitDisplay } from '@/utils/songDisplay';
 
 interface IProps {
   modalType: '' | 'POST' | 'PATCH';
-  song: SearchSong;
+  song: Song;
   closeModal: () => void;
   postSaveSong: (songId: string, folderName: string) => void;
   patchSaveSong: (songId: string, folderId: string) => void;

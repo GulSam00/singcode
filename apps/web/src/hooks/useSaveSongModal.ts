@@ -6,7 +6,7 @@ import { useSaveMutation } from '@/queries/searchSongQuery';
 import useAuthStore from '@/stores/useAuthStore';
 import useFooterAnimateStore from '@/stores/useFooterAnimateStore';
 import { Method } from '@/types/common';
-import { SearchSong, SearchType } from '@/types/song';
+import { SearchType, Song } from '@/types/song';
 
 type SaveModalType = '' | 'POST' | 'PATCH';
 
@@ -15,13 +15,13 @@ export default function useSaveSongModal(query: string, queryType: SearchType) {
   const { setFooterAnimateKey } = useFooterAnimateStore();
 
   const [saveModalType, setSaveModalType] = useState<SaveModalType>('');
-  const [selectedSaveSong, setSelectedSaveSong] = useState<SearchSong | null>(null);
+  const [selectedSaveSong, setSelectedSaveSong] = useState<Song | null>(null);
 
   const { mutate: postSong, isPending: isPostSongPending } = useSaveMutation();
   const { mutate: moveSong, isPending: isMoveSongPending } = useMoveSaveSongMutation();
 
   const handleToggleSave = useCallback(
-    async (song: SearchSong, method: Method) => {
+    async (song: Song, method: Method) => {
       if (!isAuthenticated) {
         toast.error('로그인하고 곡을 저장해보세요!');
         return;

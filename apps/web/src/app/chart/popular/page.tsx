@@ -1,3 +1,5 @@
+import { SongCardActionsProvider } from '@/components/songCard/SongCardActionsProvider';
+
 import ChartPageHeader from '../ChartPageHeader';
 
 import ChartRankingList from './ChartRankingList';
@@ -10,7 +12,9 @@ export default function ChartPopularPage() {
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
       <ChartPageHeader title="인기곡" />
-      <ChartRankingList />
+      <SongCardActionsProvider>
+        <ChartRankingList />
+      </SongCardActionsProvider>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import {
   patchSaveFolderSong,
   postSaveFolderSong,
 } from '@/lib/api/saveSongFolder';
+import { SONG_USER_STATE_KEY } from '@/queries/songUserStateQuery';
 
 export function useSaveSongFolderQuery() {
   return useQuery({
@@ -82,6 +83,7 @@ export function useDeleteSaveFolderSongMutation() {
       queryClient.invalidateQueries({ queryKey: ['saveSongFolderList'] });
       queryClient.invalidateQueries({ queryKey: ['saveSongFolder'] });
       queryClient.invalidateQueries({ queryKey: ['searchSong'] });
+      queryClient.invalidateQueries({ queryKey: SONG_USER_STATE_KEY });
     },
   });
 }
