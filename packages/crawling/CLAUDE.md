@@ -70,7 +70,7 @@ crawlYoutube.ts (pnpm ky-youtube)
   └─ getKyCrawlTargetsDB()        # RPC get_ky_crawl_targets — 대상 선정은 DB에서
   └─ YouTube @KARAOKEKY 채널 검색  # puppeteer + cheerio로 번호 스크래핑
   └─ checkKYNumber()              # crawling/isValidKYExistNumber.ts — kysing.kr에서 번호 확인
-       └─ validateSongMatch()     # OpenAI gpt-4o-mini로 제목/아티스트 일치 판단
+       └─ validateSongMatch()     # 규칙 1차 판정(songMatchPrecheck) → 애매하면 OpenAI gpt-4o-mini
   └─ decideCrawlAction()          # utils/kyBatch.ts — success / fail / skip
   └─ success: updateSongKyNumDB() → decideSaveAction()
        ok        → deleteInvalidKYSongDB()
@@ -108,6 +108,25 @@ crawlYoutubeVerify.ts (pnpm ky-verify)
   이모지 글자와 한글·가나·한자는 남긴다.
 - 처리한 곡이 모두 오류였거나 대상 조회 RPC가 실패하면 exit code 1로 끝난다(Actions 빨간불).
 
+**곡 일치 판정** (이슈 `20261217-2353` 2단계)
+
+- 1차는 규칙(`utils/songMatchPrecheck.ts`, 순수 함수·단위 테스트). 보이지 않는 문자 제거 → NFKC → 소문자 → 따옴표 통일 →
+  괄호 속·괄호 밖 `feat.` 꼬리 제거 → 글자·숫자만 남긴 **핵심 제목**으로 비교한다.
+  - 제목 관계: `equal`(핵심 같음) / `alt`(괄호 속 부제가 다른 쪽 제목과 같음, OST·feat·Remix 같은 표기는 부제로 안 봄) /
+    `partial`(한쪽이 다른 쪽에 들어 있고 괄호 밖 단어가 더 있음, "우리" ↔ "내일의 우리") / `different`.
+  - 가수 관계: 정규화 후 같거나 이름 ↔ 괄호 속 별칭이 같으면(`도경수(D.O.)` ↔ `D.O.`) `equal`. 괄호 속끼리만 같은 건(`디오(EXO)` ↔ `카이(EXO)`) 인정 안 함.
+- **규칙은 "일치"만 확정한다.** 제목 `equal`/`alt` + 가수 `equal` + 괄호 속 버전 표기(Remix·Live·Inst·MR·ver 등)가 같으면 AI 없이 일치.
+  버전 표기가 한쪽에만 있으면("Song" ↔ "Song (Remix)") 반주 번호가 다를 수 있어 AI로 넘긴다. "불일치"는 규칙으로 내지 않는다 —
+  번역·음차 제목(일본어 ↔ 한국어, BTS ↔ 방탄소년단)을 문자열로 못 맞추는데, 검증 배치는 불일치면 번호를 지운다.
+- 나머지는 AI가 본다. 규칙이 본 관계를 `Hints`로 함께 넘긴다(`partial`이면 "다른 곡으로 보라"는 WARNING).
+  프롬프트 요지: 단어만 겹치는 다른 곡은 다르다 / 괄호 속 영문·한글 병기는 같을 수 있다 / 가수는 별칭·본명·그룹 표기까지 같은 사람이어야 한다.
+  응답은 `{"same": boolean, "reason": string}`(json_object). 비었거나 형식이 틀리면 예외(→ `error`, DB 안 건드림).
+- 로그 한 줄에 판정 경로와 근거가 남는다: `곡 일치 판정 : ❌ 불일치 [AI | 제목 partial, 가수 different] <AI 근거>`.
+  오판정이 보이면 이 줄로 규칙과 AI 중 어디서 틀렸는지 본다.
+- 검증 배치는 `verify_ky_songs`에 없는 곡만 보므로 **이미 검증 완료된 번호는 새 기준으로 다시 판정되지 않는다.**
+  기존 오답 규모는 `apps/web/ky-match-audit.sql`(조회 전용: 규모, 생성 월별 분포, kysing.kr 확인용 무작위 표본, 같은 가수 제목 포함 관계 후보)로 추정한다.
+  DB에 금영 쪽 제목이 없어 SQL만으로 오답을 가려낼 수는 없다.
+
 ### 핵심 패턴: 진행 상태 저장 (체크포인트)
 
 장시간 실행되는 스크립트가 중단됐을 때 재시작하면 처음부터 다시 하지 않도록, `src/assets/`에 텍스트 파일로 진행 상태를 기록한다.
@@ -135,7 +154,7 @@ crawlYoutubeVerify.ts (pnpm ky-verify)
 
 ### AI 유틸
 
-- `utils/validateSongMatch.ts` — `gpt-4o-mini`로 두 (제목, 아티스트) 쌍이 같은 곡인지 판단. `temperature: 0`, 완전 일치 시 API 호출 생략.
+- `utils/validateSongMatch.ts` — 두 (제목, 아티스트) 쌍이 같은 곡인지 판단. 규칙 1차 판정(`songMatchPrecheck.ts`)으로 일치가 확정되면 API 호출 생략, 애매하면 `gpt-4o-mini`(`temperature: 0`, `{same, reason}` JSON). AI 함수는 주입 가능해 테스트가 키 없이 돈다.
 
 ### TJ 공식 차트 파이프라인
 
