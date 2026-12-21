@@ -1,0 +1,267 @@
+'use client';
+
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronDown } from 'lucide-react';
+import { ReactNode, memo, useState } from 'react';
+import { toast } from 'sonner';
+
+import MarqueeText from '@/components/MarqueeText';
+import ReportSongModal from '@/components/ReportSongModal';
+import SongBadges from '@/components/SongBadges';
+import SongCommentSection from '@/components/SongCommentSection';
+import SongPromotionModal from '@/components/SongPromotionModal';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import useAuthStore from '@/stores/useAuthStore';
+import { Song } from '@/types/song';
+import { cn } from '@/utils/cn';
+import { splitDisplay } from '@/utils/songDisplay';
+
+import SongActionButtons from './SongActionButtons';
+
+const COPYABLE_TEXT = 'hover:text-accent cursor-pointer hover:underline hover:underline-offset-4';
+
+export interface ExpandableSongCardProps<T extends Song> {
+  song: T;
+  isToSing: boolean;
+  isLike: boolean;
+  isSave: boolean;
+  /** 가이드 투어용 가상 카드. 실제 곡이 아니므로 서버를 호출하는 영역을 끈다. */
+  isDemo?: boolean;
+
+  /** 없으면 부를 곡 버튼을 숨긴다(부를 곡 화면). */
+  onToggleToSing?: (song: T) => void;
+  onToggleLike: (song: T) => void;
+  onClickSave: (song: T) => void;
+
+  /**
+   * card: 독립된 카드(검색·부를 곡). row: 목록의 한 줄(차트·최신곡) — 테두리 대신 아래 구분선.
+   */
+  variant?: 'card' | 'row';
+  /** 본문 왼쪽에 붙는 요소. 차트 순위 뱃지 자리. */
+  leading?: ReactNode;
+  /** 번호 줄 아래에 항상 보이는 요소. 부를 곡 화면의 순서 이동·삭제 버튼 자리. */
+  footer?: ReactNode;
+  className?: string;
+}
+
+/**
+ * 곡 카드 공용 본문 — 제목·가수 복사, 펼치기(액션 버튼 + 댓글), 홍보·수정 요청 모달.
+ *
+ * 원래 검색 카드(SearchResultCard)에만 있던 기능이다. 화면마다 다른 요소(순위, 드래그 핸들,
+ * 정렬 버튼)는 leading/footer 슬롯으로 받고, 사용자 상태와 토글 동작은 호출부가 주입한다 —
+ * 검색은 검색 API가 곡마다 계산해 준 값을, 나머지 화면은 SongCardActionsProvider의 id 집합을 쓴다.
+ */
+function ExpandableSongCard<T extends Song>({
+  song,
+  isToSing,
+  isLike,
+  isSave,
+  isDemo = false,
+
+  onToggleToSing,
+  onToggleLike,
+  onClickSave,
+
+  variant = 'card',
+  leading,
+  footer,
+  className,
+}: ExpandableSongCardProps<T>) {
+  const { id, title, artist, title_ko, artist_ko, num_tj, num_ky, badges } = song;
+  const titleParts = splitDisplay(title_ko, title);
+  const artistParts = splitDisplay(artist_ko, artist);
+
+  const { isAuthenticated } = useAuthStore();
+
+  const [isReportOpen, setIsReportOpen] = useState(false);
+  const [isPromotionOpen, setIsPromotionOpen] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  const withAuth = (message: string, action: () => void) => () => {
+    if (!isAuthenticated) {
+      toast.error(message);
+      return;
+    }
+    action();
+  };
+
+  const handleCopy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`클립보드 복사`);
+    } catch {
+      // 권한 거부·비보안 컨텍스트(http)에서는 clipboard API가 거절된다.
+      toast.error('복사에 실패했습니다.');
+    }
+  };
+
+  const toggleExpanded = () => setIsExpanded(prev => !prev);
+
+  const handleClickReport = withAuth('로그인하고 수정 요청에 참여해주세요!', () =>
+    setIsReportOpen(true),
+  );
+  const handleClickPromotion = withAuth('로그인하고 곡 홍보 기능을 사용해보세요!', () =>
+    setIsPromotionOpen(true),
+  );
+
+  const body = (
+    <div className="flex min-w-0 flex-1 flex-col gap-4">
+      {/* 노래 정보 */}
+      <div className="flex flex-col gap-3">
+        {/* 제목 및 가수 — 누르면 해당 표기를 복사한다 */}
+        <div className="flex w-full flex-col gap-0.5 truncate">
+          {/* 같은 곡이 일반/MR/라이브로 나란히 나오므로 무엇이 다른지 알려준다 */}
+          <SongBadges badges={badges} className="mb-0.5" />
+          <MarqueeText
+            className={cn('text-base font-medium', COPYABLE_TEXT)}
+            onClick={() => handleCopy(titleParts.primary)}
+          >
+            {titleParts.primary}
+          </MarqueeText>
+          {titleParts.secondary && (
+            <MarqueeText
+              className={cn('text-muted-foreground text-xs', COPYABLE_TEXT)}
+              onClick={() => handleCopy(title)}
+            >
+              {title}
+            </MarqueeText>
+          )}
+          <MarqueeText
+            className={cn('text-muted-foreground mt-0.5 text-sm', COPYABLE_TEXT)}
+            onClick={() => handleCopy(artistParts.primary)}
+          >
+            {artistParts.primary}
+          </MarqueeText>
+          {artistParts.secondary && (
+            <MarqueeText
+              className={cn('text-muted-foreground/70 text-xs', COPYABLE_TEXT)}
+              onClick={() => handleCopy(artist)}
+            >
+              {artist}
+            </MarqueeText>
+          )}
+        </div>
+
+        {/* 노래방 번호 — 줄 전체가 펼치기 토글이다 */}
+        <div
+          className="hover:bg-muted/40 active:bg-muted/60 flex cursor-pointer items-center justify-between rounded-md border-b p-1 transition-colors"
+          onClick={toggleExpanded}
+          data-tour="card-expand-toggle"
+        >
+          <div className="flex space-x-4">
+            <div className="flex w-[70px] items-center">
+              <span className="text-brand-tj mr-1 text-xs font-bold">TJ</span>
+              <span className="text-sm font-medium">{num_tj}</span>
+            </div>
+            <div className="flex w-[70px] items-center">
+              <span className="text-brand-ky mr-1 text-xs font-bold">금영</span>
+              <span className="text-sm font-medium">{num_ky}</span>
+            </div>
+          </div>
+
+          <Button
+            variant="ghost"
+            className="h-10 w-10"
+            aria-label={isExpanded ? '곡 기능 접기' : '곡 기능 펼치기'}
+            aria-expanded={isExpanded}
+            onClick={e => {
+              e.stopPropagation();
+              toggleExpanded();
+            }}
+          >
+            <ChevronDown
+              className={cn(
+                'h-5 w-5 transition-transform duration-200',
+                isExpanded && 'rotate-180',
+              )}
+            />
+          </Button>
+        </div>
+      </div>
+
+      {footer}
+
+      {/* 버튼 영역 - 애니메이션 적용 */}
+      <AnimatePresence>
+        {isExpanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: 'easeInOut' }}
+            className="overflow-hidden"
+          >
+            <SongActionButtons
+              isToSing={isToSing}
+              isLike={isLike}
+              isSave={isSave}
+              onToggleToSing={onToggleToSing && (() => onToggleToSing(song))}
+              onToggleLike={() => onToggleLike(song)}
+              onClickSave={() => onClickSave(song)}
+              onClickPromotion={handleClickPromotion}
+              onClickReport={handleClickReport}
+            />
+
+            {/* 펼쳤을 때만 마운트되므로 TOP100 목록이어도 댓글은 연 카드만 불러온다.
+                가상 곡은 실제 id가 없어 댓글을 조회하면 안 된다. */}
+            {!isDemo && <SongCommentSection songId={id} isExpanded={isExpanded} />}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 모달은 열릴 때만 마운트한다 — 목록의 카드 수만큼 Dialog가 상주하지 않게 */}
+      {isPromotionOpen && (
+        <Dialog open onOpenChange={setIsPromotionOpen}>
+          <DialogContent className="h-[600px] max-h-[calc(100dvh-2rem)] overflow-y-auto">
+            <SongPromotionModal
+              songId={id}
+              title={title}
+              artist={artist}
+              title_ko={title_ko ?? null}
+              artist_ko={artist_ko ?? null}
+              handleClose={() => setIsPromotionOpen(false)}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {isReportOpen && (
+        <Dialog open onOpenChange={setIsReportOpen}>
+          <DialogContent>
+            <ReportSongModal
+              songId={id}
+              title={title}
+              artist={artist}
+              title_ko={title_ko}
+              artist_ko={artist_ko}
+              num_tj={num_tj}
+              num_ky={num_ky}
+              handleClose={() => setIsReportOpen(false)}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
+
+  if (variant === 'row') {
+    return (
+      <div className={cn('flex items-start gap-4 border-b px-4 py-3 last:border-0', className)}>
+        {leading}
+        {body}
+      </div>
+    );
+  }
+
+  return (
+    <Card className={cn('w-full flex-row gap-4 overflow-hidden p-4', className)}>
+      {leading}
+      {body}
+    </Card>
+  );
+}
+
+// memo는 제네릭 시그니처를 지우므로 원래 함수 타입으로 되돌려 준다.
+export default memo(ExpandableSongCard) as typeof ExpandableSongCard;

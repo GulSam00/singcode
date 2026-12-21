@@ -1,3 +1,4 @@
+import { SongCardActionsProvider } from '@/components/songCard/SongCardActionsProvider';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
 import PopularPreview from './PopularPreview';
@@ -13,16 +14,19 @@ export default function ChartPage() {
       {/* TJ 공식 최신곡 / 인기곡 미리보기. 전체 보기에서 월·장르 필터를 쓴다. */}
       <h1 className="shrink-0 text-2xl font-bold">노래방 차트</h1>
 
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-6">
-          <PreviewSection title="최신곡" href="/chart/recent">
-            <RecentPreview />
-          </PreviewSection>
-          <PreviewSection title="인기곡" href="/chart/popular">
-            <PopularPreview />
-          </PreviewSection>
-        </div>
-      </ScrollArea>
+      {/* 두 미리보기가 사용자 상태 쿼리와 재생목록 모달을 함께 쓴다 */}
+      <SongCardActionsProvider>
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="flex flex-col gap-6">
+            <PreviewSection title="최신곡" href="/chart/recent">
+              <RecentPreview />
+            </PreviewSection>
+            <PreviewSection title="인기곡" href="/chart/popular">
+              <PopularPreview />
+            </PreviewSection>
+          </div>
+        </ScrollArea>
+      </SongCardActionsProvider>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import {
   postToSingSongArray,
   postToSingSongMerge,
 } from '@/lib/api/tosing';
+import { SONG_USER_STATE_KEY } from '@/queries/songUserStateQuery';
 import { ToSingSong } from '@/types/song';
 
 // 부를 노래 목록 가져오기
@@ -39,6 +40,7 @@ export function usePostToSingSongMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['toSingSong'] });
       queryClient.invalidateQueries({ queryKey: ['searchSong'] });
+      queryClient.invalidateQueries({ queryKey: SONG_USER_STATE_KEY });
     },
     onError: error => {
       console.error('error', error);
@@ -57,6 +59,7 @@ export function useMergeGuestToSingMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['toSingSong'] });
       queryClient.invalidateQueries({ queryKey: ['searchSong'] });
+      queryClient.invalidateQueries({ queryKey: SONG_USER_STATE_KEY });
     },
     onError: error => {
       // 사용자가 시킨 동작이 아니라 배경에서 도는 병합이라 alert로 막지 않는다
@@ -86,6 +89,7 @@ export function useDeleteToSingSongMutation() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['searchSong'] });
+      queryClient.invalidateQueries({ queryKey: SONG_USER_STATE_KEY });
     },
   });
 }

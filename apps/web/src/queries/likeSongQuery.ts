@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { deleteLikeSongArray, getLikeSong } from '@/lib/api/likeSong';
+import { SONG_USER_STATE_KEY } from '@/queries/songUserStateQuery';
 import { PersonalSong } from '@/types/song';
 
 // 🎵 즐겨찾기 한 곡 리스트 가져오기
@@ -41,6 +42,7 @@ export function useDeleteLikeSongArrayMutation() {
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['likeSong'] });
       queryClient.invalidateQueries({ queryKey: ['searchSong'] });
+      queryClient.invalidateQueries({ queryKey: SONG_USER_STATE_KEY });
     },
   });
 }

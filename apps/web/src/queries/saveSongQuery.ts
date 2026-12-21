@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { deleteSaveSong, getSaveSong, patchSaveSong } from '@/lib/api/saveSong';
+import { SONG_USER_STATE_KEY } from '@/queries/songUserStateQuery';
 import { SaveSong, SaveSongFolder } from '@/types/song';
 
 export function useSaveSongQuery(isAuthenticated: boolean) {
@@ -74,6 +75,7 @@ export function useDeleteSaveSongMutation() {
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['saveSongFolder'] });
       queryClient.invalidateQueries({ queryKey: ['searchSong'] });
+      queryClient.invalidateQueries({ queryKey: SONG_USER_STATE_KEY });
     },
   });
 }

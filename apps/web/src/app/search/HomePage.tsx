@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useInView } from 'react-intersection-observer';
 import { toast } from 'sonner';
 
+import AddFolderModal from '@/components/songCard/AddFolderModal';
+import ExpandableSongCard from '@/components/songCard/ExpandableSongCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -17,13 +19,11 @@ import useGuestToSingStore from '@/stores/useGuestToSingStore';
 import { SearchSong, SearchType } from '@/types/song';
 import { cn } from '@/utils/cn';
 
-import AddFolderModal from './AddFolderModal';
 import JpnArtistList from './JpnArtistList';
 import NumberKeypad from './NumberKeypad';
 import PopularSearchHistory from './PopularSearchHistory';
 import SearchAutocomplete from './SearchAutocomplete';
 import SearchHistory from './SearchHistory';
-import SearchResultCard from './SearchResultCard';
 import SearchStatus from './SearchStatus';
 import SearchTour from './SearchTour';
 
@@ -363,7 +363,7 @@ export default function SearchPage() {
       <div ref={setScrollRef} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
         {isTourDemo && (
           <div className="flex w-full max-w-md flex-col gap-4 p-4" data-tour="search-result-list">
-            <SearchResultCard
+            <ExpandableSongCard
               song={TOUR_DEMO_SONG}
               isDemo
               isToSing={false}
@@ -379,7 +379,7 @@ export default function SearchPage() {
         {!isTourDemo && searchSongs.length > 0 && (
           <div className="flex w-full max-w-md flex-col gap-4 p-4" data-tour="search-result-list">
             {searchSongs.map((song, index) => (
-              <SearchResultCard
+              <ExpandableSongCard
                 key={song.artist + song.title + index}
                 song={song}
                 isToSing={isToSing(song, song.id)}
