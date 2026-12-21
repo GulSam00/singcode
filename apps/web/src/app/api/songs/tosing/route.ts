@@ -10,6 +10,8 @@ export async function GET(): Promise<NextResponse<ApiResponse<ToSingSong[]>>> {
     const supabase = await createClient();
     const userId = await getAuthenticatedUser(supabase);
 
+    // SongCard → SongSummary가 SongBadges를 그리므로 badges를 빼면 뱃지가 조용히 비어 보인다.
+    // (게스트 목록 api/songs/tosing/guest는 select('*')라 이미 들어 있다)
     const { data, error } = await supabase
       .from('tosings')
       .select(
@@ -22,7 +24,8 @@ export async function GET(): Promise<NextResponse<ApiResponse<ToSingSong[]>>> {
           title_ko,
           artist_ko,
           num_tj,
-          num_ky
+          num_ky,
+          badges
         )
       `,
       )
