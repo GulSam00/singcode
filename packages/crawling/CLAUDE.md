@@ -70,7 +70,7 @@ crawlYoutube.ts (pnpm ky-youtube)
   └─ getKyCrawlTargetsDB()        # RPC get_ky_crawl_targets — 대상 선정은 DB에서
   └─ YouTube @KARAOKEKY 채널 검색  # puppeteer + cheerio로 번호 스크래핑
   └─ checkKYNumber()              # crawling/isValidKYExistNumber.ts — kysing.kr에서 번호 확인
-       └─ validateSongMatch()     # 규칙 1차 판정(songMatchPrecheck) → 애매하면 OpenAI gpt-4o-mini
+       └─ validateSongMatch()     # 규칙 1차 판정(songMatchPrecheck) → 애매하면 OpenAI gpt-6-luna
   └─ decideCrawlAction()          # utils/kyBatch.ts — success / fail / skip
   └─ success: updateSongKyNumDB() → decideSaveAction()
        ok        → deleteInvalidKYSongDB()
@@ -154,7 +154,13 @@ crawlYoutubeVerify.ts (pnpm ky-verify)
 
 ### AI 유틸
 
-- `utils/validateSongMatch.ts` — 두 (제목, 아티스트) 쌍이 같은 곡인지 판단. 규칙 1차 판정(`songMatchPrecheck.ts`)으로 일치가 확정되면 API 호출 생략, 애매하면 `gpt-4o-mini`(`temperature: 0`, `{same, reason}` JSON). AI 함수는 주입 가능해 테스트가 키 없이 돈다.
+- `utils/openai.ts` — OpenAI 호출 공통부. **모델 이름은 여기 `OPENAI_MODELS`에만 둔다**(판정 `gpt-6-luna`, 번역 `gpt-6.1-terra`).
+  `requestJsonCompletion()`이 JSON 모드·`reasoning_effort: 'low'`로 한 번 묻고 본문 문자열을 돌려준다. 응답 검증은 호출하는 쪽이 한다.
+  - gpt-6 계열은 reasoning이 켜져 있으면 `temperature`를 1 외의 값으로 주면 400이다. 그래서 요청에 넣지 않는다.
+    `reasoning_effort: 'none'`이면 받지만 openai SDK v4 타입에 `'none'`이 없다(SDK 메이저 업그레이드 때 다시 볼 것).
+  - `finish_reason: 'length'`(reasoning 토큰이 한도를 다 씀)는 HTTP 200이라도 예외로 던진다.
+- `utils/validateSongMatch.ts` — 두 (제목, 아티스트) 쌍이 같은 곡인지 판단. 규칙 1차 판정(`songMatchPrecheck.ts`)으로 일치가 확정되면 API 호출 생략, 애매하면 AI(`{same, reason}` JSON). AI 함수는 주입 가능해 테스트가 키 없이 돈다.
+- `utils/translateJpnToKo.ts` — 일본곡 제목·가수의 한국어 표기. 응답은 `parseTranslationResponse()`(단위 테스트 있음)가 검사한다 — 두 필드가 비어 있지 않은 문자열이 아니면 실패로 세고 DB에 쓰지 않는다.
 
 ### TJ 공식 차트 파이프라인
 
