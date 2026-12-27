@@ -1,7 +1,7 @@
 import type { ManifestPost } from './manifest';
 import type { InstaSong, PostKind } from './recentSongPosts';
 import type { Edition } from './renderSlide';
-import { formatPeriodLabel } from './schedule';
+import { formatPeriodLabel, formatPeriodTitle } from './schedule';
 
 /**
  * 인스타그램 캡션 최대 길이. Buffer는 UTF-16 코드 단위로 세고 줄바꿈 하나를 2로 센다.
@@ -44,8 +44,11 @@ export const buildCaptionHeadline = ({
   kind,
   period,
 }: Pick<CaptionInput, 'edition' | 'kind' | 'period'>): string => {
-  const label = formatPeriodLabel(period.from, period.to);
+  const title = formatPeriodTitle(period.from, period.to);
+  const range = formatPeriodLabel(period.from, period.to);
   const subject = kind === 'jpop' ? 'J-POP 신곡' : '신곡';
+  // 주차 표기일 때는 실제 날짜 범위를 괄호로 덧붙인다. 범위가 곧 제목이면 한 번만 쓴다.
+  const label = title === range ? range : `${title} (${range})`;
   return `🎤 ${EDITION_LABEL[edition]} 노래방 ${subject} | ${label}`;
 };
 
@@ -69,14 +72,14 @@ export const formatSongLine = (song: InstaSong, edition: Edition): string => {
  * 번호를 복사할 수 있게 한다. 길이 제한을 넘으면 뒤쪽 곡부터 줄이고 "외 N곡"으로 표시한다.
  */
 export function buildCaption(input: CaptionInput): string {
-  const { edition, kind, total, omittedCount, slides } = input;
+  const { edition, kind, period, total, omittedCount, slides } = input;
   const songs = slides.flat();
   const subject = kind === 'jpop' ? 'J-POP 신곡' : '신곡';
 
   const head = [
     buildCaptionHeadline(input),
     '',
-    `최근 3일 동안 ${EDITION_LABEL[edition]}에 들어온 ${subject} ${total}곡이에요.`,
+    `${formatPeriodLabel(period.from, period.to)} 동안 ${EDITION_LABEL[edition]}에 들어온 ${subject} ${total}곡이에요.`,
     '노래방 가기 전에 번호 저장해 두세요!',
     '',
   ];
@@ -94,7 +97,7 @@ export function buildCaption(input: CaptionInput): string {
     return [...head, ...lines, ...tail].join('\n');
   };
 
-  // 곡이 최대 30곡이라 길어도 몇 번 안에 끝난다. 곡을 다 빼도 넘치면 머리말·꼬리말이 잘못된 것이다.
+  // 곡이 최대 50곡이라 길어도 몇 번 안에 끝난다. 곡을 다 빼도 넘치면 머리말·꼬리말이 잘못된 것이다.
   for (let shown = songs.length; shown >= 0; shown -= 1) {
     const caption = compose(shown);
     if (measureCaption(caption) <= CAPTION_LIMIT) return caption;
@@ -109,7 +112,7 @@ export function buildAltText(
   pageIndex: number,
   pageCount: number,
 ): string {
-  const label = formatPeriodLabel(input.period.from, input.period.to);
+  const label = formatPeriodTitle(input.period.from, input.period.to);
   const subject = input.kind === 'jpop' ? 'J-POP 신곡' : '신곡';
   const prefix = `${EDITION_LABEL[input.edition]} 노래방 ${subject} ${label} (${pageIndex + 1}/${pageCount}): `;
   const body = songs.map(song => formatSongLine(song, input.edition)).join(', ');

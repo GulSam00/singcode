@@ -119,7 +119,7 @@ const songRow = (song: InstaSong, edition: Edition): Node => {
 export interface RenderMeta {
   edition: Edition;
   kind: PostKind;
-  /** 상단에 크게 쓰는 기간 문구. 예: 10.6–8 */
+  /** 상단에 크게 쓰는 제목. 예: 12월 4주차 (주 1회), 10.6–8 (그 외 기간) */
   periodLabel: string;
   /** 이 게시물 그룹의 전체 곡 수 */
   total: number;
@@ -130,14 +130,9 @@ export interface RenderMeta {
 
 const buildTree = (songs: InstaSong[], meta: RenderMeta): Node => {
   const isLastPage = meta.pageIndex === meta.pageCount - 1;
-  const summary =
-    `${meta.kind === 'jpop' ? 'J-POP 신곡' : '노래방 신곡'} ${meta.total}곡` +
-    (meta.pageCount > 1 ? ` · ${meta.pageIndex + 1}/${meta.pageCount}` : '');
-  // 장 수 제한으로 못 넣은 곡은 하단 문구로 알린다. 목록 영역의 높이를 건드리지 않아 5곡이 항상 들어간다.
-  const footerNote =
-    isLastPage && meta.omittedCount > 0
-      ? `외 ${meta.omittedCount}곡은 싱코드에서 확인하세요`
-      : '노래방 번호 검색 · J-POP 한글 검색';
+  // 장 수 제한으로 못 넣은 곡은 마지막 장 하단에만 알린다. 목록 영역 높이를 건드리지 않아 5곡이 항상 들어간다.
+  const omittedNote =
+    isLastPage && meta.omittedCount > 0 ? `외 ${meta.omittedCount}곡은 싱코드에서 확인하세요` : '';
 
   return h(
     {
@@ -145,28 +140,36 @@ const buildTree = (songs: InstaSong[], meta: RenderMeta): Node => {
       width: WIDTH,
       height: HEIGHT,
       background: COLOR.bg,
-      padding: `56px ${PADDING_X}px 48px`,
+      padding: `52px ${PADDING_X}px 48px`,
       boxSizing: 'border-box',
       fontFamily: 'Pretendard',
       color: COLOR.ink,
     },
     [
-      // 기간을 크게 내세우고, 어느 번호(TJ·KY)인지 옆에 이니셜로 밝힌다.
-      h({ alignItems: 'center', justifyContent: 'space-between' }, [
-        h(
-          {
-            fontSize: meta.periodLabel.length > 6 ? 104 : 124,
-            fontWeight: 700,
-            lineHeight: 1,
-            letterSpacing: -3,
-          },
-          meta.periodLabel,
-        ),
-        h({ padding: '2px 20px', background: COLOR.ink }, [
-          h({ fontSize: 64, fontWeight: 700, color: COLOR.bg, letterSpacing: 2 }, meta.edition),
-        ]),
+      // 브랜드와 서비스 소개를 맨 위에 둔다. 피드에서 첫 장만 봐도 어디서 온 게시물인지 보이게 한다.
+      h({ justifyContent: 'space-between', alignItems: 'baseline' }, [
+        h({ fontSize: 36, fontWeight: 700 }, 'singcode.kr'),
+        h({ fontSize: 26, color: COLOR.sub }, '노래방 번호 검색 · J-POP 한글 검색'),
       ]),
-      h({ fontSize: 34, marginTop: 10, marginBottom: 22 }, summary),
+
+      // 기간을 크게 내세우고, 어느 번호(TJ·KY)인지 옆에 이니셜로 밝힌다.
+      h(
+        { alignItems: 'center', justifyContent: 'space-between', marginTop: 36, marginBottom: 36 },
+        [
+          h(
+            {
+              fontSize: meta.periodLabel.length > 7 ? 104 : 116,
+              fontWeight: 700,
+              lineHeight: 1,
+              letterSpacing: -3,
+            },
+            meta.periodLabel,
+          ),
+          h({ padding: '2px 20px', background: COLOR.ink }, [
+            h({ fontSize: 64, fontWeight: 700, color: COLOR.bg, letterSpacing: 2 }, meta.edition),
+          ]),
+        ],
+      ),
 
       h({ flexDirection: 'column', flex: 1 }, [
         ...songs.map(song => songRow(song, meta.edition)),
@@ -174,10 +177,14 @@ const buildTree = (songs: InstaSong[], meta: RenderMeta): Node => {
         h({ borderTop: `${RULE}px solid ${COLOR.ink}` }),
       ]),
 
-      h({ justifyContent: 'space-between', alignItems: 'baseline', marginTop: 12 }, [
-        h({ fontSize: 36, fontWeight: 700 }, 'singcode.kr'),
-        h({ fontSize: 26, color: COLOR.sub }, footerNote),
-      ]),
+      ...(omittedNote
+        ? [
+            h(
+              { justifyContent: 'flex-end', marginTop: 12 },
+              h({ fontSize: 26, color: COLOR.sub }, omittedNote),
+            ),
+          ]
+        : []),
     ],
   );
 };

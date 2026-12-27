@@ -2,13 +2,14 @@ name: Publish Instagram Recent Songs
 
 on:
   schedule:
-    # 매일 KST 20:37 (UTC 11:37). 게시일(3일 주기)인지는 스크립트가 IG_ENFORCE_CYCLE로 판단한다.
-    # 월·목 번역 배치(KST 19:23) 뒤에 돌아 그날 번역된 일본곡이 이미지에 들어간다.
-    - cron: "37 11 * * *"
+    # 매주 일요일 KST 01:37 (토 UTC 16:37). 토요일 밤 신곡 크롤링(KST 23:17)이 끝난 뒤 지난 일~토 신곡을 모은다.
+    # 실제 인스타 게시 시각은 Buffer 게시 시간표(일요일 칸)가 정한다. cron이 늦어져도 IG_ENFORCE_CYCLE이
+    # 일요일인지 한 번 더 확인한다. 금·토에 들어온 일본곡은 다음 번역 배치(월·목) 전이라 한국어 줄이 빠질 수 있다.
+    - cron: "37 16 * * 6"
   workflow_dispatch:
     inputs:
       post_date:
-        description: "게시일 YYYY-MM-DD (비우면 오늘 KST, 수동 실행은 3일 주기를 따지지 않는다)"
+        description: "게시일 YYYY-MM-DD (비우면 오늘 KST, 기간은 그 전 7일. 수동 실행은 요일을 따지지 않는다)"
         required: false
       mode:
         description: "preview: 캡션만 출력 / draft: Buffer 초안 / queue: Buffer 대기열 / now: 바로 게시"
@@ -41,7 +42,7 @@ jobs:
           supabase-url: ${{ secrets.SUPABASE_URL }}
           supabase-key: ${{ secrets.SUPABASE_KEY }}
 
-      # 금영(KY)판은 3일 안에 KY 번호가 있는 신곡이 거의 없어 이번에는 TJ판만 올린다 (이슈 20261027-1001).
+      # 금영(KY)판은 기간 안에 KY 번호가 있는 신곡이 거의 없어 이번에는 TJ판만 올린다 (이슈 20261027-1001).
       - name: Make images - makeInstagramRecentImages.ts
         working-directory: packages/crawling
         env:

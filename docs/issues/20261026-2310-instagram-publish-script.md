@@ -16,7 +16,7 @@ API는 JPEG와 공개 이미지 URL을 요구하므로 Supabase Storage 공개 �
 
 - [x] ~~Supabase Storage 공개 버킷 생성~~ — Buffer 경유로 바꿔 필요 없어짐 (이미지는 Buffer에 직접 업로드)
 - [x] 이미지 업로드 후 Buffer API로 게시하는 스크립트 (`pnpm ig-publish`)
-- [x] 3일 주기 GitHub Actions 워크플로우 (`publish_instagram.yml`, 매일 KST 20:37, TJ판만)
+- [x] 주 1회 GitHub Actions 워크플로우 (`publish_instagram.yml`, 일요일 KST 01:37, TJ판만. 처음엔 3일 주기였다)
 - [ ] 게시 캡션·해시태그 문구 확정 (초안 작성, 사용자 확인 대기)
 - [ ] 첫 Buffer 초안 확인 후 저장소 변수 `IG_PUBLISH_MODE=queue`로 자동 게시 전환 (사용자 작업 대기)
 
@@ -24,3 +24,4 @@ API는 JPEG와 공개 이미지 URL을 요구하므로 Supabase Storage 공개 �
 
 - 2026-10-26: 등록
 - 2026-12-27: Meta Graph API 직접 연동 대신 Buffer 경유로 결정(사용자). Meta 앱·토큰·공개 버킷이 필요 없다. 게시 스크립트·캡션·워크플로 작성. 예약 실행은 우선 Buffer 초안으로만 넣는다. 사용자가 `BUFFER_API_KEY` secret 등록함
+- 2026-12-27: 초안 피드백 반영 — 주 1회(일요일, 지난 일~토)·"N월 N주차" 제목, singcode.kr·소개 문구를 상단으로, 날짜 밑 요약 줄 제거, 게시물당 최대 10장. 곡별 앨범 표지는 검토만(저작권·약관·매칭률)

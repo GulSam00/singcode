@@ -25,7 +25,7 @@ const song = (n: number, overrides: Partial<InstaSong> = {}): InstaSong => ({
 const input = (overrides: Partial<CaptionInput> = {}): CaptionInput => ({
   edition: 'TJ',
   kind: 'general',
-  period: { from: '2026-12-24', to: '2026-12-26' },
+  period: { from: '2026-12-20', to: '2026-12-26' },
   total: 3,
   omittedCount: 0,
   slides: [[song(1), song(2), song(3)]],
@@ -33,11 +33,16 @@ const input = (overrides: Partial<CaptionInput> = {}): CaptionInput => ({
 });
 
 describe('buildCaptionHeadline', () => {
-  it('번호 종류·곡 종류·기간이 첫 줄에 모두 들어간다 (중복 게시 판별 기준)', () => {
-    expect(buildCaptionHeadline(input())).toBe('🎤 TJ 노래방 신곡 | 12.24–26');
+  it('번호 종류·곡 종류·주차·날짜 범위가 첫 줄에 모두 들어간다 (중복 게시 판별 기준)', () => {
+    expect(buildCaptionHeadline(input())).toBe('🎤 TJ 노래방 신곡 | 12월 4주차 (12.20–26)');
     expect(buildCaptionHeadline(input({ kind: 'jpop' }))).toBe(
-      '🎤 TJ 노래방 J-POP 신곡 | 12.24–26',
+      '🎤 TJ 노래방 J-POP 신곡 | 12월 4주차 (12.20–26)',
     );
+  });
+
+  it('한 주 단위가 아니면 날짜 범위만 쓴다', () => {
+    const period = { from: '2026-12-24', to: '2026-12-26' };
+    expect(buildCaptionHeadline(input({ period }))).toBe('🎤 TJ 노래방 신곡 | 12.24–26');
   });
 });
 
@@ -79,10 +84,10 @@ describe('buildCaption', () => {
 
   it('길이 제한을 넘으면 뒤쪽 곡을 줄이고 줄인 만큼 "외 N곡"에 더한다', () => {
     const long = (n: number) => song(n, { title: '가'.repeat(80), artist: '나'.repeat(40) });
-    const slides = Array.from({ length: 6 }, (_, s) =>
+    const slides = Array.from({ length: 10 }, (_, s) =>
       Array.from({ length: 5 }, (_, i) => long(s * 5 + i)),
     );
-    const caption = buildCaption(input({ total: 30, slides }));
+    const caption = buildCaption(input({ total: 50, slides }));
 
     expect(measureCaption(caption)).toBeLessThanOrEqual(CAPTION_LIMIT);
     expect(caption).toMatch(/외 \d+곡/);
@@ -96,7 +101,7 @@ describe('buildCaption', () => {
 describe('buildAltText', () => {
   it('몇 번째 장인지와 그 장의 곡을 읽어 준다', () => {
     const text = buildAltText(input(), [song(1), song(2)], 0, 2);
-    expect(text).toBe('TJ 노래방 신곡 12.24–26 (1/2): 90001 노래1 - 가수1, 90002 노래2 - 가수2');
+    expect(text).toBe('TJ 노래방 신곡 12월 4주차 (1/2): 90001 노래1 - 가수1, 90002 노래2 - 가수2');
   });
 
   it('너무 길면 자른다', () => {
