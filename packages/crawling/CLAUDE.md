@@ -21,6 +21,7 @@ pnpm backfill-artist-images # artists.image_url을 Deezer 공개 API로 채움 (
 pnpm finalize-artist   # 이달의 아티스트 월간 확정 (지난달 투표 집계 → 순위 저장)
 pnpm trans-jpn         # 일본곡 제목/아티스트 한국어 번역 (TRANS_JPN_DRY_RUN=1로 미리보기)
 pnpm ig-recent-images  # 최근 3일 TJ 신곡으로 인스타그램용 TJ·KY 이미지 생성 (IG_POST_DATE로 게시일 지정, 신곡이 없으면 건너뜀)
+pnpm ig-publish        # 만든 이미지를 Buffer로 인스타그램에 게시 (IG_PUBLISH_MODE=preview|draft|queue|now, 기본 preview)
 pnpm test              # vitest 실행
 pnpm lint              # ESLint
 pnpm format            # Prettier 포맷
@@ -48,6 +49,7 @@ pnpm format            # Prettier 포맷
 SUPABASE_URL=
 SUPABASE_KEY=
 OPENAI_API_KEY=
+BUFFER_API_KEY=   # ig-publish만 쓴다. Actions에서는 secret으로 넘긴다
 ```
 
 ## Architecture
@@ -244,7 +246,7 @@ crawlTjBadges.ts (pnpm tj-badges)
 
 ### 인스타그램 신곡 이미지
 
-최근 3일간 `songs.release`가 들어 있는 곡(= TJ 발매일 기준 신곡. `crawlRecentTJ`가 `release`에 TJ `publishdate`를 넣는다)으로 1080x1350 JPEG를 만든다. 인스타그램 API는 JPEG만 받는다. 게시는 아직 붙지 않았고 이미지 생성까지만 한다.
+최근 3일간 `songs.release`가 들어 있는 곡(= TJ 발매일 기준 신곡. `crawlRecentTJ`가 `release`에 TJ `publishdate`를 넣는다)으로 1080x1350 JPEG를 만든다. 인스타그램 API는 JPEG만 받는다. 게시는 `ig-publish`가 Buffer를 거쳐 한다(아래 **Buffer 게시**).
 
 ```
 cron/makeInstagramRecentImages.ts (pnpm ig-recent-images)
@@ -274,7 +276,26 @@ cron/makeInstagramRecentImages.ts (pnpm ig-recent-images)
 IG_FROM_MANIFEST=out/instagram/2026-10-08/manifest.json pnpm ig-recent-images
 ```
 
-환경변수: `IG_POST_DATE`(게시일, 기본 오늘 KST), `IG_ENFORCE_CYCLE`, `IG_CYCLE_DAYS`(기본 3), `IG_CYCLE_ANCHOR`, `IG_EDITIONS`(기본 `TJ,KY`), `IG_OUT_DIR`, `IG_FROM_MANIFEST`. `out/`은 로컬 임시 폴더라서, GitHub Actions에서 돌릴 때는 `manifest.json`을 아티팩트나 DB에 따로 보관해야 한다(아직 연결되지 않았다).
+환경변수: `IG_POST_DATE`(게시일, 기본 오늘 KST), `IG_ENFORCE_CYCLE`, `IG_CYCLE_DAYS`(기본 3), `IG_CYCLE_ANCHOR`, `IG_EDITIONS`(기본 `TJ,KY`), `IG_OUT_DIR`, `IG_FROM_MANIFEST`. `out/`은 로컬 임시 폴더라서, `publish_instagram.yml`은 이미지·`manifest.json`·`publish.json`을 실행 아티팩트(30일 보관)로 남긴다.
+
+**Buffer 게시** (`cron/publishInstagramToBuffer.ts`, `instagram/buffer.ts`, `instagram/caption.ts`)
+
+```
+publishInstagramToBuffer.ts (pnpm ig-publish)
+  └─ out/instagram/<게시일>/manifest.json 읽기 (없으면 게시할 것 없음, 정상 종료)
+  └─ buildCaption() / buildAltText()   # instagram/caption.ts (단위 테스트 있음)
+  └─ listInstagramChannels() → pickChannel()   # 인스타 채널 하나. 여러 개면 BUFFER_CHANNEL_ID
+  └─ listRecentPosts()   # 최근 4일 게시물 첫 줄과 비교해 중복이면 건너뜀
+  └─ uploadImage()       # uploads.buffer.com (tus 한 번 요청) → 자산 ID
+  └─ createInstagramPost()   # 게시물 = 캐러셀 하나, 결과는 publish.json
+```
+
+- **Meta Graph API를 직접 쓰지 않는다.** Meta 앱·토큰 발급·공개 이미지 저장소가 필요 없도록 Buffer에 연결한 인스타 계정으로 올린다. 키는 `BUFFER_API_KEY` 하나다. Buffer 키는 만료가 있어(7일~1년 중 선택) 만료되면 401로 실패한다. 업로드에는 `assets:read`·`assets:write` 권한이 필요하다(2026-12-03 이전 키에는 없다).
+- **캐러셀은 `type: post`에 이미지를 여러 장 붙인다.** `PostType`에 `carousel`이 있지만 인스타그램은 post·story·reel만 받는다. 첫 장 비율이 3:4~1.91:1 안이어야 자동 게시된다(우리는 4:5).
+- **모드**: `preview`(Buffer 호출 없음, 캡션 출력) / `draft`(Buffer 초안, 사람이 예약해야 올라감) / `queue`(Buffer 게시 시간표 다음 칸) / `now`. 키가 없으면 어떤 모드든 preview로 돈다(경고만).
+- 캡션 첫 줄(`🎤 TJ 노래방 신곡 | 12.24–26`)이 중복 판별 기준이다. 형식을 바꾸면 바꾼 직후 한 번은 중복 판별이 안 된다.
+- 해시태그는 5개까지다(인스타그램이 2025-12부터 게시물당 5개로 제한). 캡션은 2,200자(줄바꿈은 2자로 셈)를 넘으면 뒤쪽 곡부터 줄이고 "외 N곡"으로 적는다.
+- Buffer 무료 요금제 API 한도는 24시간 600회·30일 1,000회(채널당)다. 한 번 게시에 GraphQL 요청 5회 안팎이고, 이미지 업로드는 이 한도에 세지 않는다(분당 30·시간당 300 별도).
 
 ### GitHub Actions 워크플로우
 
@@ -285,6 +306,7 @@ IG_FROM_MANIFEST=out/instagram/2026-10-08/manifest.json pnpm ig-recent-images
 | `update_ky_youtube.yml`        | 목 14:43         | 목 23:43         | 60분     | `pnpm ky-youtube`                                      |
 | `verify_ky_youtube.yml`        | 월 14:37         | 월 23:37         | 60분     | `pnpm ky-verify`                                       |
 | `finalize_artist_of_month.yml` | 매일 15:13       | 매일 00:13       | 20분     | `pnpm finalize-artist` + `pnpm backfill-artist-images` |
+| `publish_instagram.yml`        | 매일 11:37       | 매일 20:37       | 20분     | `pnpm ig-recent-images` + `pnpm ig-publish` (TJ판만)   |
 | `crawl_tj_chart.yml`           | 매달 1일 01:27   | 매달 1일 10:27   | 30분     | `pnpm tj-chart`                                        |
 | `backfill_artists.yml`         | 매달 1일 01:47   | 매달 1일 10:47   | 120분    | `pnpm backfill-artists` (스케줄은 최근 35일치만)       |
 | `crawl_tj_all_number.yml`      | 없음 (수동 전용) | 없음 (수동 전용) | 360분    | `pnpm tj-all-number` (1만 단위 10구간 matrix)          |
@@ -298,5 +320,7 @@ IG_FROM_MANIFEST=out/instagram/2026-10-08/manifest.json pnpm ig-recent-images
 - 모든 워크플로는 `permissions: contents: read`(push하지 않는다), `concurrency: ${{ github.workflow }}`(겹치면 대기, 취소 안 함), `timeout-minutes`를 둔다.
 
 `crawl_tj_all_number.yml`은 **수동 전용**이다(`pnpm tj-all-number`, 1만 단위 10구간 matrix). Actions가 멈췄던 기간의 신곡은 먼저 `crawl_recent_tj.yml`을 `search_ym`(시작 월)으로 수동 실행해 메운다. 월별 신곡 API에 잡히지 않는 오래된 누락은 이 워크플로로 번호를 전수 훑는다. 진행 파일은 러너에만 남아 매 실행이 구간 처음부터 돈다.
+
+`publish_instagram.yml`은 매일 돌고 게시일(3일 주기)에만 이미지를 만든다. 예약 실행의 게시 모드는 저장소 변수 `IG_PUBLISH_MODE`(없으면 `draft`)로 정하고, 수동 실행은 `mode` 입력(기본 `preview`)과 `post_date`를 받는다. 금영판은 이슈 `20261027-1001`이 정해질 때까지 `IG_EDITIONS=TJ`로 뺀다.
 
 `finalize_artist_of_month.yml`이 매일 도는 건 의도한 것이다. 확정이 멱등이라 여러 번 돌아도 결과가 같고, 1일 실행이 밀리거나 빠져도 다음 날 실행이 메운다.
