@@ -109,3 +109,11 @@ export interface AddListModalSong extends Song {
   song_id: string;
   user_id: string;
 }
+
+// 로그인 사용자가 곡을 담아 둔 상태(부를 곡·즐겨찾기·재생목록)를 id 목록으로 받는다.
+// 검색 결과(SearchSong)처럼 곡마다 계산해 주지 않는 화면(차트·최신곡·부를 곡)에서 쓴다.
+export interface SongUserStateIds {
+  toSingIds: string[];
+  likeIds: string[];
+  saveIds: string[];
+}

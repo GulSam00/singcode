@@ -16,7 +16,11 @@ interface SongActionButtonsProps {
   isLike: boolean;
   isSave: boolean;
 
-  onToggleToSing: () => void;
+  /**
+   * 없으면 부를 곡 버튼을 숨긴다. 부를 곡 화면의 카드는 이미 부를 곡이라
+   * "부를곡 취소"가 카드의 삭제 버튼과 같은 일을 하게 되므로 이 버튼을 빼고 삭제만 남긴다.
+   */
+  onToggleToSing?: () => void;
   onToggleLike: () => void;
   onClickSave: () => void;
   onClickPromotion: () => void;
@@ -37,20 +41,22 @@ export default function SongActionButtons({
   return (
     <div className="flex flex-col gap-2 pt-2">
       <div className="flex w-full space-x-2">
-        <Button
-          variant="ghost"
-          size="icon"
-          className={cn(
-            'h-13 flex-1 flex-col items-center justify-center',
-            isToSing && 'text-primary bg-primary/10',
-          )}
-          aria-label={isToSing ? '내 노래 목록에서 제거' : '내 노래 목록에 추가'}
-          onClick={onToggleToSing}
-          data-tour="card-tosing-button"
-        >
-          {isToSing ? <MinusCircle /> : <PlusCircle />}
-          <span className="text-xs">{isToSing ? '부를곡 취소' : '부를곡 추가'}</span>
-        </Button>
+        {onToggleToSing && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(
+              'h-13 flex-1 flex-col items-center justify-center',
+              isToSing && 'text-primary bg-primary/10',
+            )}
+            aria-label={isToSing ? '내 노래 목록에서 제거' : '내 노래 목록에 추가'}
+            onClick={onToggleToSing}
+            data-tour="card-tosing-button"
+          >
+            {isToSing ? <MinusCircle /> : <PlusCircle />}
+            <span className="text-xs">{isToSing ? '부를곡 취소' : '부를곡 추가'}</span>
+          </Button>
+        )}
 
         <Button
           variant="ghost"

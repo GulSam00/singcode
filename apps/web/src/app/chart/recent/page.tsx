@@ -5,6 +5,7 @@ import { useState } from 'react';
 import CharacterMessage from '@/components/CharacterMessage';
 import MonthSelector from '@/components/MonthSelector';
 import StaticLoading from '@/components/StaticLoading';
+import { SongCardActionsProvider } from '@/components/songCard/SongCardActionsProvider';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useRecentAddSongQuery } from '@/queries/recentAddSongQuery';
 import { getCurrentMonthFirstDayKST, shiftMonth } from '@/utils/kst';
@@ -45,11 +46,13 @@ export default function RecentSongPage() {
       />
 
       {recentAddSongs && recentAddSongs.length > 0 ? (
-        <ScrollArea className="min-h-0 flex-1">
-          {recentAddSongs.map(song => (
-            <RecentSongCard key={song.id} song={song} />
-          ))}
-        </ScrollArea>
+        <SongCardActionsProvider>
+          <ScrollArea className="min-h-0 flex-1">
+            {recentAddSongs.map(song => (
+              <RecentSongCard key={song.id} song={song} />
+            ))}
+          </ScrollArea>
+        </SongCardActionsProvider>
       ) : (
         <CharacterMessage
           variant="curious"

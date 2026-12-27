@@ -4,6 +4,7 @@ import { deleteLikeSong, postLikeSong } from '@/lib/api/likeSong';
 import { postSaveSong } from '@/lib/api/saveSong';
 import { getInfiniteSearchSong } from '@/lib/api/searchSong';
 import { deleteToSingSong, postToSingSong } from '@/lib/api/tosing';
+import { SONG_USER_STATE_KEY } from '@/queries/songUserStateQuery';
 import { Method } from '@/types/common';
 import { SearchSong } from '@/types/song';
 
@@ -110,6 +111,7 @@ export const useToggleToSingMutation = (query: string, searchType: string) => {
           queryKey: ['searchSong', query, searchType],
         });
         queryClient.invalidateQueries({ queryKey: ['toSingSong'] });
+        queryClient.invalidateQueries({ queryKey: SONG_USER_STATE_KEY });
       }, 1000);
     },
   });
@@ -159,6 +161,7 @@ export const useToggleLikeMutation = (query: string, searchType: string) => {
           queryKey: ['searchSong', query, searchType],
         });
         queryClient.invalidateQueries({ queryKey: ['likeSong'] });
+        queryClient.invalidateQueries({ queryKey: SONG_USER_STATE_KEY });
       }, 1000);
     },
   });
@@ -201,6 +204,7 @@ export const useSaveMutation = () => {
       });
       queryClient.invalidateQueries({ queryKey: ['saveSongFolder'] });
       queryClient.invalidateQueries({ queryKey: ['saveSongFolderList'] });
+      queryClient.invalidateQueries({ queryKey: SONG_USER_STATE_KEY });
     },
   });
 };
