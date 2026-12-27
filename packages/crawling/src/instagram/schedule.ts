@@ -2,14 +2,14 @@ import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
 
 const DATE_FORMAT = 'yyyy-MM-dd';
 
-/** TJ·KY 이미지를 몇 일마다 올리는지. 두 종류를 같은 날 함께 올린다. */
-export const DEFAULT_CYCLE_DAYS = 3;
+/** 이미지를 몇 일마다 올리는지. 매주 일요일에 지난 한 주(일~토) 신곡을 올린다. */
+export const DEFAULT_CYCLE_DAYS = 7;
 /**
  * 게시일을 세는 기준일. 이 날부터 CYCLE_DAYS 간격으로 게시한다.
- * GitHub Actions cron은 "3일마다"를 표현하지 못한다(*\/3은 매달 1일에 다시 시작해 월말에 간격이 깨진다).
- * 그래서 워크플로우는 매일 돌리고, 오늘이 게시일인지는 이 기준일로 계산해 판단한다.
+ * 주 1회 cron이 늦게 시작해 날짜를 넘겨도 엉뚱한 날 올리지 않도록, 게시일인지 이 기준일로 한 번 더 확인한다.
+ * (3일 주기였을 때는 cron의 *\/3이 매달 1일에 다시 시작해 간격이 깨지는 문제도 있었다.)
  */
-export const DEFAULT_CYCLE_ANCHOR = '2026-10-19';
+export const DEFAULT_CYCLE_ANCHOR = '2026-10-18'; // 일요일
 
 /** 기준일로부터 cycleDays의 배수만큼 떨어진 날이면 게시일이다. */
 export function isPostingDay(
@@ -41,4 +41,20 @@ export function formatPeriodLabel(from: string, to: string): string {
   if (from === to) return `${fromMonth}.${fromDay}`;
   if (fromMonth === toMonth) return `${fromMonth}.${fromDay}–${toDay}`;
   return `${fromMonth}.${fromDay}–${toMonth}.${toDay}`;
+}
+
+/**
+ * "N월 N주차". 한 주(일~토)가 두 달에 걸치면 목요일이 속한 달의 주로 센다(ISO 8601 주 번호와 같은 규칙).
+ * 주차는 그 달의 목요일 중 몇 번째인지다. 예: 2026-12-20~26 → 목요일 12/24 → 12월 4주차.
+ */
+export function formatWeekLabel(from: string): string {
+  const thursday = addDays(parseISO(from), 4);
+  return `${thursday.getMonth() + 1}월 ${Math.ceil(thursday.getDate() / 7)}주차`;
+}
+
+/** 이미지 상단 제목. 일~토 한 주 단위면 "12월 4주차", 그 외 기간이면 "10.6–8". */
+export function formatPeriodTitle(from: string, to: string): string {
+  const days = differenceInCalendarDays(parseISO(to), parseISO(from)) + 1;
+  const startsOnSunday = parseISO(from).getDay() === 0;
+  return days === 7 && startsOnSunday ? formatWeekLabel(from) : formatPeriodLabel(from, to);
 }

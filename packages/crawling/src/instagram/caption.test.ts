@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  ALT_TEXT_LIMIT,
+  CAPTION_LIMIT,
+  MAX_HASHTAGS,
+  buildAltText,
+  buildCaption,
+  buildCaptionHeadline,
+  formatSongLine,
+  measureCaption,
+} from './caption';
+import type { CaptionInput } from './caption';
+import type { InstaSong } from './recentSongPosts';
+
+const song = (n: number, overrides: Partial<InstaSong> = {}): InstaSong => ({
+  id: n,
+  title: `노래${n}`,
+  artist: `가수${n}`,
+  num_tj: 90000 + n,
+  num_ky: null,
+  ...overrides,
+});
+
+const input = (overrides: Partial<CaptionInput> = {}): CaptionInput => ({
+  edition: 'TJ',
+  kind: 'general',
+  period: { from: '2026-12-20', to: '2026-12-26' },
+  total: 3,
+  omittedCount: 0,
+  slides: [[song(1), song(2), song(3)]],
+  ...overrides,
+});
+
+describe('buildCaptionHeadline', () => {
+  it('번호 종류·곡 종류·주차·날짜 범위가 첫 줄에 모두 들어간다 (중복 게시 판별 기준)', () => {
+    expect(buildCaptionHeadline(input())).toBe('🎤 TJ 노래방 신곡 | 12월 4주차 (12.20–26)');
+    expect(buildCaptionHeadline(input({ kind: 'jpop' }))).toBe(
+      '🎤 TJ 노래방 J-POP 신곡 | 12월 4주차 (12.20–26)',
+    );
+  });
+
+  it('한 주 단위가 아니면 날짜 범위만 쓴다', () => {
+    const period = { from: '2026-12-24', to: '2026-12-26' };
+    expect(buildCaptionHeadline(input({ period }))).toBe('🎤 TJ 노래방 신곡 | 12.24–26');
+  });
+});
+
+describe('formatSongLine', () => {
+  it('번호 제목 - 가수', () => {
+    expect(formatSongLine(song(1), 'TJ')).toBe('90001 노래1 - 가수1');
+  });
+
+  it('번역된 일본곡은 바뀐 항목 뒤에만 한국어 표기를 붙인다', () => {
+    const jp = song(2, {
+      title: 'Lemon',
+      artist: '米津玄師',
+      title_ko: 'Lemon',
+      artist_ko: '요네즈 켄시',
+    });
+    expect(formatSongLine(jp, 'TJ')).toBe('90002 Lemon - 米津玄師 (요네즈 켄시)');
+
+    const idol = song(3, { title: 'アイドル', artist: 'YOASOBI', title_ko: '아이돌' });
+    expect(formatSongLine(idol, 'TJ')).toBe('90003 アイドル (아이돌) - YOASOBI');
+  });
+});
+
+describe('buildCaption', () => {
+  it('곡 목록과 해시태그를 담고, 해시태그는 5개를 넘지 않는다', () => {
+    const caption = buildCaption(input());
+    expect(caption).toContain('90001 노래1 - 가수1');
+    expect(caption).toContain('90003 노래3 - 가수3');
+    expect(caption).toContain('신곡 3곡');
+
+    const hashtags = caption.match(/#\S+/g) ?? [];
+    expect(hashtags.length).toBeLessThanOrEqual(MAX_HASHTAGS);
+    expect(hashtags).toContain('#싱코드');
+  });
+
+  it('이미지에 못 넣은 곡은 "외 N곡"으로 적는다', () => {
+    const caption = buildCaption(input({ total: 35, omittedCount: 5 }));
+    expect(caption).toContain('외 5곡');
+  });
+
+  it('길이 제한을 넘으면 뒤쪽 곡을 줄이고 줄인 만큼 "외 N곡"에 더한다', () => {
+    const long = (n: number) => song(n, { title: '가'.repeat(80), artist: '나'.repeat(40) });
+    const slides = Array.from({ length: 10 }, (_, s) =>
+      Array.from({ length: 5 }, (_, i) => long(s * 5 + i)),
+    );
+    const caption = buildCaption(input({ total: 50, slides }));
+
+    expect(measureCaption(caption)).toBeLessThanOrEqual(CAPTION_LIMIT);
+    expect(caption).toMatch(/외 \d+곡/);
+  });
+
+  it('줄바꿈은 2자로 센다 (Buffer 방식)', () => {
+    expect(measureCaption('a\nb')).toBe(4);
+  });
+});
+
+describe('buildAltText', () => {
+  it('몇 번째 장인지와 그 장의 곡을 읽어 준다', () => {
+    const text = buildAltText(input(), [song(1), song(2)], 0, 2);
+    expect(text).toBe('TJ 노래방 신곡 12월 4주차 (1/2): 90001 노래1 - 가수1, 90002 노래2 - 가수2');
+  });
+
+  it('너무 길면 자른다', () => {
+    const songs = Array.from({ length: 5 }, (_, i) => song(i, { title: '가'.repeat(400) }));
+    expect(buildAltText(input(), songs, 0, 1).length).toBeLessThanOrEqual(ALT_TEXT_LIMIT);
+  });
+});

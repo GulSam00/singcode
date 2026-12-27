@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatPeriodLabel, getPeriod, isPostingDay } from './schedule';
+import {
+  formatPeriodLabel,
+  formatPeriodTitle,
+  formatWeekLabel,
+  getPeriod,
+  isPostingDay,
+} from './schedule';
 
 describe('isPostingDay', () => {
   it('기준일과 그로부터 3일 간격의 날만 게시일이다', () => {
@@ -53,5 +59,30 @@ describe('formatPeriodLabel', () => {
 
   it('하루짜리 기간이면 날짜 하나만 쓴다', () => {
     expect(formatPeriodLabel('2026-10-08', '2026-10-08')).toBe('10.8');
+  });
+});
+
+describe('주 1회 게시 (기본값)', () => {
+  it('일요일마다 게시일이고, 지난 일~토가 기간이다', () => {
+    expect(isPostingDay('2026-12-27')).toBe(true); // 일요일
+    expect(isPostingDay('2026-12-28')).toBe(false);
+    expect(isPostingDay('2027-01-03')).toBe(true);
+    expect(getPeriod('2026-12-27')).toEqual({ from: '2026-12-20', to: '2026-12-26' });
+  });
+});
+
+describe('formatWeekLabel', () => {
+  it('목요일이 속한 달의 몇 번째 목요일인지로 센다', () => {
+    expect(formatWeekLabel('2026-12-20')).toBe('12월 4주차'); // 목 12/24
+    expect(formatWeekLabel('2026-11-29')).toBe('12월 1주차'); // 11/29~12/5, 목 12/3
+    expect(formatWeekLabel('2026-12-27')).toBe('12월 5주차'); // 12/27~1/2, 목 12/31
+    expect(formatWeekLabel('2027-01-03')).toBe('1월 1주차'); // 목 1/7
+  });
+});
+
+describe('formatPeriodTitle', () => {
+  it('일~토 한 주면 주차, 아니면 기간', () => {
+    expect(formatPeriodTitle('2026-12-20', '2026-12-26')).toBe('12월 4주차');
+    expect(formatPeriodTitle('2026-12-24', '2026-12-26')).toBe('12.24–26');
   });
 });
