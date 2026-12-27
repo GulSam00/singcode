@@ -301,7 +301,7 @@ cron/makeInstagramRecentImages.ts (pnpm ig-recent-images)
 IG_FROM_MANIFEST=out/instagram/2026-10-08/manifest.json pnpm ig-recent-images
 ```
 
-환경변수: `IG_POST_DATE`(게시일, 기본 오늘 KST), `IG_ENFORCE_CYCLE`, `IG_CYCLE_DAYS`(기본 3), `IG_CYCLE_ANCHOR`, `IG_EDITIONS`(기본 `TJ,KY`), `IG_OUT_DIR`, `IG_FROM_MANIFEST`. `out/`은 로컬 임시 폴더라서, `publish_instagram.yml`은 이미지·`manifest.json`·`publish.json`을 실행 아티팩트(30일 보관)로 남긴다.
+환경변수: `IG_POST_DATE`(게시일, 기본은 오늘 KST 기준 가장 최근 일요일 — `resolvePostDate`, 생성과 게시가 같은 값을 쓴다. 월요일에 수동 실행해도 지난 일~토 게시물이 나온다), `IG_ENFORCE_CYCLE`, `IG_CYCLE_DAYS`(기본 7), `IG_CYCLE_ANCHOR`, `IG_EDITIONS`(기본 `TJ,KY`), `IG_OUT_DIR`, `IG_FROM_MANIFEST`. `out/`은 로컬 임시 폴더라서, `publish_instagram.yml`은 이미지·`manifest.json`·`publish.json`을 실행 아티팩트(30일 보관)로 남긴다.
 
 **Buffer 게시** (`cron/publishInstagramToBuffer.ts`, `instagram/buffer.ts`, `instagram/caption.ts`)
 

@@ -1,5 +1,7 @@
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns';
 
+import { getTodayKST } from '@repo/constants';
+
 const DATE_FORMAT = 'yyyy-MM-dd';
 
 /** 이미지를 몇 일마다 올리는지. 매주 일요일에 지난 한 주(일~토) 신곡을 올린다. */
@@ -57,4 +59,30 @@ export function formatPeriodTitle(from: string, to: string): string {
   const days = differenceInCalendarDays(parseISO(to), parseISO(from)) + 1;
   const startsOnSunday = parseISO(from).getDay() === 0;
   return days === 7 && startsOnSunday ? formatWeekLabel(from) : formatPeriodLabel(from, to);
+}
+
+/** today 이전(당일 포함) 가장 최근 게시일. 월요일에 수동 실행해도 전날 일요일 게시물(지난 일~토)을 만든다. */
+export function latestPostingDay(
+  today: string,
+  anchor = DEFAULT_CYCLE_ANCHOR,
+  cycleDays = DEFAULT_CYCLE_DAYS,
+): string {
+  const diff = differenceInCalendarDays(parseISO(today), parseISO(anchor));
+  const offset = ((diff % cycleDays) + cycleDays) % cycleDays;
+  return format(addDays(parseISO(today), -offset), DATE_FORMAT);
+}
+
+/**
+ * 이미지 생성과 게시가 같은 게시일을 쓰도록 한 곳에서 정한다.
+ * IG_POST_DATE를 주면 그 날짜 그대로, 없으면 오늘(KST) 기준 가장 최근 게시일이다.
+ * 예전에는 오늘 날짜를 그대로 써서, 월요일에 수동 실행하면 기간이 월~일이 되고 제목이 "12.21–27"로 나왔다.
+ */
+export function resolvePostDate(
+  env: NodeJS.ProcessEnv = process.env,
+  today = getTodayKST(),
+): string {
+  if (env.IG_POST_DATE) return env.IG_POST_DATE;
+  const cycleDays = Number(env.IG_CYCLE_DAYS) || DEFAULT_CYCLE_DAYS;
+  const anchor = env.IG_CYCLE_ANCHOR || DEFAULT_CYCLE_ANCHOR;
+  return latestPostingDay(today, anchor, cycleDays);
 }

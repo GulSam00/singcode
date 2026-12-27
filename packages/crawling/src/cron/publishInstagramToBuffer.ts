@@ -2,8 +2,6 @@ import dotenv from 'dotenv';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { getTodayKST } from '@repo/constants';
-
 import { BufferClient } from '../instagram/buffer';
 import type { BufferChannel, BufferShareMode } from '../instagram/buffer';
 import {
@@ -13,6 +11,7 @@ import {
   toCaptionInput,
 } from '../instagram/caption';
 import { Manifest, manifestFileName } from '../instagram/manifest';
+import { resolvePostDate } from '../instagram/schedule';
 
 dotenv.config();
 
@@ -25,7 +24,7 @@ dotenv.config();
  *   draft    Buffer 초안으로 넣는다. Buffer에서 보고 직접 예약해야 올라간다. 첫 운영은 이걸로 한다.
  *   queue    Buffer 게시 시간표의 다음 빈 칸에 예약한다.
  *   now      바로 게시한다.
- * IG_POST_DATE     게시일 (기본 오늘 KST). out/instagram/<게시일>/manifest.json을 읽는다.
+ * IG_POST_DATE     게시일 (기본: 오늘 KST 기준 가장 최근 일요일, ig-recent-images와 같다). out/instagram/<게시일>/manifest.json을 읽는다.
  * IG_MANIFEST      매니페스트 경로를 직접 지정한다 (IG_POST_DATE보다 우선).
  * IG_OUT_DIR       이미지 폴더 (기본 out/instagram).
  * BUFFER_API_KEY   Buffer API 키 (assets:read·assets:write·posts:read·posts:write).
@@ -71,11 +70,7 @@ const parseMode = (): PublishMode => {
 
 const resolveManifestPath = (): string =>
   process.env.IG_MANIFEST ||
-  join(
-    process.env.IG_OUT_DIR || 'out/instagram',
-    process.env.IG_POST_DATE || getTodayKST(),
-    manifestFileName,
-  );
+  join(process.env.IG_OUT_DIR || 'out/instagram', resolvePostDate(), manifestFileName);
 
 /** 자동 게시가 되는 채널 하나를 고른다. 고를 수 없으면 무엇을 고쳐야 하는지 담아 던진다. */
 function pickChannel(channels: BufferChannel[]): BufferChannel {
