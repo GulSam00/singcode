@@ -6,6 +6,8 @@ import {
   formatWeekLabel,
   getPeriod,
   isPostingDay,
+  latestPostingDay,
+  resolvePostDate,
 } from './schedule';
 
 describe('isPostingDay', () => {
@@ -84,5 +86,21 @@ describe('formatPeriodTitle', () => {
   it('일~토 한 주면 주차, 아니면 기간', () => {
     expect(formatPeriodTitle('2026-12-20', '2026-12-26')).toBe('12월 4주차');
     expect(formatPeriodTitle('2026-12-24', '2026-12-26')).toBe('12.24–26');
+  });
+});
+
+describe('latestPostingDay / resolvePostDate', () => {
+  it('월요일에 실행해도 전날 일요일을 게시일로 잡는다', () => {
+    expect(latestPostingDay('2026-12-28')).toBe('2026-12-27'); // 월
+    expect(latestPostingDay('2026-12-27')).toBe('2026-12-27'); // 일 당일
+    expect(latestPostingDay('2027-01-02')).toBe('2026-12-27'); // 토
+  });
+
+  it('IG_POST_DATE가 있으면 그대로 쓴다', () => {
+    expect(resolvePostDate({ IG_POST_DATE: '2026-12-24' }, '2026-12-28')).toBe('2026-12-24');
+    expect(resolvePostDate({}, '2026-12-28')).toBe('2026-12-27');
+    expect(
+      resolvePostDate({ IG_CYCLE_DAYS: '3', IG_CYCLE_ANCHOR: '2026-10-19' }, '2026-12-28'),
+    ).toBe('2026-12-27');
   });
 });

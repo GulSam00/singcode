@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       post_date:
-        description: "게시일 YYYY-MM-DD (비우면 오늘 KST, 기간은 그 전 7일. 수동 실행은 요일을 따지지 않는다)"
+        description: "게시일 YYYY-MM-DD (비우면 가장 최근 일요일, 기간은 그 전 일~토)"
         required: false
       mode:
         description: "preview: 캡션만 출력 / draft: Buffer 초안 / queue: Buffer 대기열 / now: 바로 게시"

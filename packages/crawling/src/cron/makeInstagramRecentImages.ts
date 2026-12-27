@@ -1,8 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { getTodayKST } from '@repo/constants';
-
 import { Manifest, ManifestPost, manifestFileName } from '../instagram/manifest';
 import { buildRecentSongPosts } from '../instagram/recentSongPosts';
 import type { InstaSong, Post } from '../instagram/recentSongPosts';
@@ -13,6 +11,7 @@ import {
   formatPeriodTitle,
   getPeriod,
   isPostingDay,
+  resolvePostDate,
 } from '../instagram/schedule';
 import { getClient } from '../supabase/getClient';
 
@@ -24,7 +23,7 @@ import { getClient } from '../supabase/getClient';
  * - 해당 번호의 신곡이 없으면 그 번호는 건너뛴다. 모두 없으면 아무것도 만들지 않는다.
  * - 만든 이미지마다 어떤 데이터를 넣었는지 manifest.json으로 남긴다. 게시(Instagram API)는 별도 단계다.
  *
- * IG_POST_DATE=YYYY-MM-DD  게시일을 지정한다 (기본: 오늘 KST). 기간은 이 날짜에서 거꾸로 계산한다.
+ * IG_POST_DATE=YYYY-MM-DD  게시일을 지정한다 (기본: 오늘 KST 기준 가장 최근 일요일). 기간은 이 날짜에서 거꾸로 계산한다.
  * IG_ENFORCE_CYCLE=true    게시일이 아니면 아무것도 하지 않는다. 주 1회 cron이 늦어져 날짜를 넘겨도 엉뚱한 날 만들지 않는다.
  * IG_CYCLE_DAYS=7          게시 간격(일).
  * IG_CYCLE_ANCHOR=날짜      게시 간격을 세는 기준일.
@@ -159,10 +158,7 @@ async function main() {
     await regenerate(process.env.IG_FROM_MANIFEST);
     return;
   }
-  await generate(
-    process.env.IG_POST_DATE || getTodayKST(),
-    process.env.IG_OUT_DIR || 'out/instagram',
-  );
+  await generate(resolvePostDate(), process.env.IG_OUT_DIR || 'out/instagram');
 }
 
 main().catch(error => {
