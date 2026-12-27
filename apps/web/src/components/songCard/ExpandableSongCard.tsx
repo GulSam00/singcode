@@ -9,6 +9,7 @@ import MarqueeText from '@/components/MarqueeText';
 import ReportSongModal from '@/components/ReportSongModal';
 import SongBadges from '@/components/SongBadges';
 import SongCommentSection from '@/components/SongCommentSection';
+import SongCover from '@/components/SongCover';
 import SongPromotionModal from '@/components/SongPromotionModal';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -69,7 +70,7 @@ function ExpandableSongCard<T extends Song>({
   footer,
   className,
 }: ExpandableSongCardProps<T>) {
-  const { id, title, artist, title_ko, artist_ko, num_tj, num_ky, badges } = song;
+  const { id, title, artist, title_ko, artist_ko, num_tj, num_ky, badges, image_url } = song;
   const titleParts = splitDisplay(title_ko, title);
   const artistParts = splitDisplay(artist_ko, artist);
 
@@ -110,38 +111,41 @@ function ExpandableSongCard<T extends Song>({
     <div className="flex min-w-0 flex-1 flex-col gap-4">
       {/* 노래 정보 */}
       <div className="flex flex-col gap-3">
-        {/* 제목 및 가수 — 누르면 해당 표기를 복사한다 */}
-        <div className="flex w-full flex-col gap-0.5 truncate">
-          {/* 같은 곡이 일반/MR/라이브로 나란히 나오므로 무엇이 다른지 알려준다 */}
-          <SongBadges badges={badges} className="mb-0.5" />
-          <MarqueeText
-            className={cn('text-base font-medium', COPYABLE_TEXT)}
-            onClick={() => handleCopy(titleParts.primary)}
-          >
-            {titleParts.primary}
-          </MarqueeText>
-          {titleParts.secondary && (
+        {/* 표지 + 제목 및 가수 — 제목·가수를 누르면 해당 표기를 복사한다 */}
+        <div className="flex w-full items-start gap-3">
+          <SongCover imageUrl={image_url} title={titleParts.primary} />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5 truncate">
+            {/* 같은 곡이 일반/MR/라이브로 나란히 나오므로 무엇이 다른지 알려준다 */}
+            <SongBadges badges={badges} className="mb-0.5" />
             <MarqueeText
-              className={cn('text-muted-foreground text-xs', COPYABLE_TEXT)}
-              onClick={() => handleCopy(title)}
+              className={cn('text-base font-medium', COPYABLE_TEXT)}
+              onClick={() => handleCopy(titleParts.primary)}
             >
-              {title}
+              {titleParts.primary}
             </MarqueeText>
-          )}
-          <MarqueeText
-            className={cn('text-muted-foreground mt-0.5 text-sm', COPYABLE_TEXT)}
-            onClick={() => handleCopy(artistParts.primary)}
-          >
-            {artistParts.primary}
-          </MarqueeText>
-          {artistParts.secondary && (
+            {titleParts.secondary && (
+              <MarqueeText
+                className={cn('text-muted-foreground text-xs', COPYABLE_TEXT)}
+                onClick={() => handleCopy(title)}
+              >
+                {title}
+              </MarqueeText>
+            )}
             <MarqueeText
-              className={cn('text-muted-foreground/70 text-xs', COPYABLE_TEXT)}
-              onClick={() => handleCopy(artist)}
+              className={cn('text-muted-foreground mt-0.5 text-sm', COPYABLE_TEXT)}
+              onClick={() => handleCopy(artistParts.primary)}
             >
-              {artist}
+              {artistParts.primary}
             </MarqueeText>
-          )}
+            {artistParts.secondary && (
+              <MarqueeText
+                className={cn('text-muted-foreground/70 text-xs', COPYABLE_TEXT)}
+                onClick={() => handleCopy(artist)}
+              >
+                {artist}
+              </MarqueeText>
+            )}
+          </div>
         </div>
 
         {/* 노래방 번호 — 줄 전체가 펼치기 토글이다 */}

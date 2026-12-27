@@ -58,6 +58,7 @@ TJ 월별 신곡 API(`newSongOfMonth`)의 `thumbnailImg`가 TJ 번호에 붙은 
 - [x] service_role 키로 실데이터 드라이런 → 12,765곡 매칭(미매칭 25), 11,421장
 - [x] `apply`로 나눠 실행 — 500 + 약 2,650 + 2,400×3 + 1,055. 실패 0. 한 장에 약 2초라 회당 2,400장이 90분 제한 안쪽
 - [x] 매일 신곡에 붙이기: `crawl_recent_tj.yml`에서 `tj-badges` 다음 `song-images`(`SONG_IMAGE_SEARCH_YM=current`)
+- [x] 곡 카드(검색·부를 곡·차트·최신곡)에 표지 표시 — API가 `song_images`를 임베드해 `image_url`을 내려준다(`utils/songImage.ts`)
 - [ ] TJ에 없는 곡용 체인(Deezer → Apple Music → …)과 "못 찾음" 기록
 
 ## 로그
@@ -66,3 +67,4 @@ TJ 월별 신곡 API(`newSongOfMonth`)의 `thumbnailImg`가 TJ 번호에 붙은 
 - 2026-12-27: PR #376 머지. 사용자가 songs.id uuid 확인·스키마 SQL 실행. 드라이런용 수동 워크플로 추가
 - 2026-12-27: 실데이터 드라이런 후 사용자 승인(500장 시험 → 나머지). 6회 실행으로 11,421장 저장, 12,765곡 연결, 실패 0
 - 2026-12-27: 사용자 요청으로 매일 신곡 표지 자동 연결 추가 (다음: 곡 카드 표시 → Deezer 체인)
+- 2026-12-27: 곡 카드 표지 표시 추가 (다음: Deezer 체인)

@@ -4,10 +4,11 @@ import createClient from '@/lib/supabase/server';
 import { ApiResponse } from '@/types/apiRoute';
 import { Song } from '@/types/song';
 import { StrType, TjChartResponse } from '@/types/tjChart';
+import { SONG_IMAGE_SELECT, SongImageEmbed, withSongImageUrl } from '@/utils/songImage';
 
 interface ChartRow {
   rank: number;
-  songs: Song | null;
+  songs: (Song & { song_images?: SongImageEmbed }) | null;
 }
 
 const MONTH_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -56,7 +57,9 @@ export async function GET(
     // 2) 해당 월 + 장르의 차트 순위 조회 (songs 테이블과 조인)
     const { data, error } = await supabase
       .from('chart_rankings')
-      .select('rank, songs(id, title, artist, title_ko, artist_ko, num_tj, num_ky, badges)')
+      .select(
+        `rank, songs(id, title, artist, title_ko, artist_ko, num_tj, num_ky, badges, ${SONG_IMAGE_SELECT})`,
+      )
       .eq('chart_month', targetMonth)
       .eq('type', genre)
       .order('rank', { ascending: true })
@@ -65,8 +68,10 @@ export async function GET(
     if (error) throw error;
 
     const items = (data ?? [])
-      .filter((row): row is ChartRow & { songs: Song } => row.songs !== null)
-      .map(row => ({ ...row.songs, rank: row.rank }));
+      .filter(
+        (row): row is ChartRow & { songs: NonNullable<ChartRow['songs']> } => row.songs !== null,
+      )
+      .map(row => ({ ...withSongImageUrl(row.songs), rank: row.rank }));
 
     return NextResponse.json({
       success: true,

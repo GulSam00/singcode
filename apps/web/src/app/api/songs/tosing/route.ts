@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server';
 
 import createClient from '@/lib/supabase/server';
 import { ApiResponse } from '@/types/apiRoute';
-import { ToSingSong } from '@/types/song';
+import { Song, ToSingSong } from '@/types/song';
 import { getAuthenticatedUser } from '@/utils/getAuthenticatedUser';
+import { SongImageEmbed, withSongImageUrl } from '@/utils/songImage';
 
 export async function GET(): Promise<NextResponse<ApiResponse<ToSingSong[]>>> {
   try {
@@ -25,12 +26,16 @@ export async function GET(): Promise<NextResponse<ApiResponse<ToSingSong[]>>> {
           artist_ko,
           num_tj,
           num_ky,
-          badges
+          badges,
+          song_images ( asset_path )
         )
       `,
       )
       .eq('user_id', userId)
-      .order('order_weight');
+      .order('order_weight')
+      .returns<
+        { order_weight: number; songs: (Song & { song_images?: SongImageEmbed }) | null }[]
+      >();
 
     if (error) {
       return NextResponse.json(
@@ -42,7 +47,14 @@ export async function GET(): Promise<NextResponse<ApiResponse<ToSingSong[]>>> {
       );
     }
 
-    return NextResponse.json({ success: true, data: data as unknown as ToSingSong[] });
+    // 곡이 지워진 행(songs null)은 카드로 그릴 수 없어 뺀다.
+    const toSingSongs: ToSingSong[] = data
+      .filter(
+        (row): row is typeof row & { songs: NonNullable<typeof row.songs> } => row.songs !== null,
+      )
+      .map(row => ({ order_weight: row.order_weight, songs: withSongImageUrl(row.songs) }));
+
+    return NextResponse.json({ success: true, data: toSingSongs });
   } catch (error) {
     if (error instanceof Error && error.cause === 'auth') {
       return NextResponse.json(
