@@ -23,8 +23,9 @@ concurrency:
 jobs:
   run-npm-task:
     runs-on: ubuntu-latest
-    # 평소 1분 안팎. TJ 페이지가 멈춰도 6시간 기본 한도까지 돌지 않게 한다.
-    timeout-minutes: 30
+    # 평소 수 분. 표지 단계는 한 장에 약 2초라 월초(지난달부터 조회)에도 15분 안쪽이다.
+    # TJ 페이지가 멈춰도 6시간 기본 한도까지 돌지 않게 한다.
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v4
@@ -50,6 +51,19 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: packages/crawling
         run: pnpm run tj-badges
+
+      # 신곡 앨범 표지를 WebP로 줄여 Storage에 올리고 song_images에 붙인다(이슈 20261227-2150).
+      # recent-tj와 같은 기간(current = KST 이번 달, 1~3일은 지난달)만 본다. 이미 붙은 곡은 건너뛰므로
+      # 평소에는 그날 신곡 몇십 장이다. TJ가 장르 그림을 나중에 표지로 바꾼 곡도 이 기간 안이면 따라 붙는다.
+      # continue-on-error인 이유: 표지는 있으면 좋은 것이지 신곡 수집의 조건이 아니다.
+      - name: run crawl script - backfillSongImages.ts
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        working-directory: packages/crawling
+        env:
+          SONG_IMAGE_APPLY: "true"
+          SONG_IMAGE_SEARCH_YM: ${{ github.event.inputs.search_ym || 'current' }}
+        run: pnpm run song-images
 
       - name: Upload badge log
         if: always()

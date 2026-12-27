@@ -228,6 +228,9 @@ backfillSongImages.ts (pnpm song-images)
 - Storage 경로에 내용 해시가 붙는다(`tj/song/071868-1a2b3c4d.webp`). 같은 경로의 내용이 바뀌지 않으므로 cache-control 1년.
 - 기본 드라이런이고 Supabase 환경변수 없이도 돈다(매칭 생략, 표본 `SONG_IMAGE_SAMPLE`장을 받아 `out/song-images-sample/`에 저장하고 예상 용량 출력).
   `SONG_IMAGE_APPLY=true`는 service_role 키 필요, 한 번에 `SONG_IMAGE_LIMIT`장(기본 500), 요청 간격 `SONG_IMAGE_INTERVAL_MS`(기본 1000).
+- **매일**: `crawl_recent_tj.yml`이 `tj-badges` 다음에 `SONG_IMAGE_SEARCH_YM=current`·`SONG_IMAGE_APPLY=true`로 돈다(실패해도 워크플로는 성공).
+  `current`는 recent-tj와 같은 기본 월이다. 이미 이미지가 붙은 곡은 건너뛰므로, 가수 사진이 붙은 곡에 나중에 표지가 생겨도 바꾸지 않는다.
+- 과거분(2014~)은 2026-12-27에 `song_images.yml`로 모두 채웠다(11,421장, 12,765곡).
 - 삭제는 `pnpm song-images-purge`로 Storage 파일 → `image_assets` 순으로 한다(`song_images`는 cascade). SQL로 행만 지우면 파일이 고아로 남는다.
 
 ### TJ 반주 버전 뱃지 파이프라인
@@ -324,17 +327,17 @@ publishInstagramToBuffer.ts (pnpm ig-publish)
 
 ### GitHub Actions 워크플로우
 
-| 워크플로우 파일                | 스케줄 (UTC)     | 스케줄 (KST)     | 타임아웃 | 실행 스크립트                                          |
-| ------------------------------ | ---------------- | ---------------- | -------- | ------------------------------------------------------ |
-| `crawl_recent_tj.yml`          | 매일 14:17       | 매일 23:17       | 30분     | `pnpm recent-tj` + `pnpm tj-badges`                    |
-| `translation_jpn.yml`          | 월·목 10:23      | 월·목 19:23      | 60분     | `pnpm trans-jpn`                                       |
-| `update_ky_youtube.yml`        | 목 14:43         | 목 23:43         | 60분     | `pnpm ky-youtube`                                      |
-| `verify_ky_youtube.yml`        | 월 14:37         | 월 23:37         | 60분     | `pnpm ky-verify`                                       |
-| `finalize_artist_of_month.yml` | 매일 15:13       | 매일 00:13       | 20분     | `pnpm finalize-artist` + `pnpm backfill-artist-images` |
-| `publish_instagram.yml`        | 토 16:37         | 일 01:37         | 20분     | `pnpm ig-recent-images` + `pnpm ig-publish` (TJ판만)   |
-| `crawl_tj_chart.yml`           | 매달 1일 01:27   | 매달 1일 10:27   | 30분     | `pnpm tj-chart`                                        |
-| `backfill_artists.yml`         | 매달 1일 01:47   | 매달 1일 10:47   | 120분    | `pnpm backfill-artists` (스케줄은 최근 35일치만)       |
-| `crawl_tj_all_number.yml`      | 없음 (수동 전용) | 없음 (수동 전용) | 360분    | `pnpm tj-all-number` (1만 단위 10구간 matrix)          |
+| 워크플로우 파일                | 스케줄 (UTC)     | 스케줄 (KST)     | 타임아웃 | 실행 스크립트                                            |
+| ------------------------------ | ---------------- | ---------------- | -------- | -------------------------------------------------------- |
+| `crawl_recent_tj.yml`          | 매일 14:17       | 매일 23:17       | 45분     | `pnpm recent-tj` + `pnpm tj-badges` + `pnpm song-images` |
+| `translation_jpn.yml`          | 월·목 10:23      | 월·목 19:23      | 60분     | `pnpm trans-jpn`                                         |
+| `update_ky_youtube.yml`        | 목 14:43         | 목 23:43         | 60분     | `pnpm ky-youtube`                                        |
+| `verify_ky_youtube.yml`        | 월 14:37         | 월 23:37         | 60분     | `pnpm ky-verify`                                         |
+| `finalize_artist_of_month.yml` | 매일 15:13       | 매일 00:13       | 20분     | `pnpm finalize-artist` + `pnpm backfill-artist-images`   |
+| `publish_instagram.yml`        | 토 16:37         | 일 01:37         | 20분     | `pnpm ig-recent-images` + `pnpm ig-publish` (TJ판만)     |
+| `crawl_tj_chart.yml`           | 매달 1일 01:27   | 매달 1일 10:27   | 30분     | `pnpm tj-chart`                                          |
+| `backfill_artists.yml`         | 매달 1일 01:47   | 매달 1일 10:47   | 120분    | `pnpm backfill-artists` (스케줄은 최근 35일치만)         |
+| `crawl_tj_all_number.yml`      | 없음 (수동 전용) | 없음 (수동 전용) | 360분    | `pnpm tj-all-number` (1만 단위 10구간 matrix)            |
 | `song_images.yml`              | 없음 (수동 전용) | 없음 (수동 전용) | 90분     | `pnpm song-images` (기본 드라이런, `apply` 체크 시 저장) |
 
 모든 워크플로우는 `workflow_dispatch`(수동)로도 실행할 수 있다.

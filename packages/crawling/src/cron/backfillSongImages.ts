@@ -10,8 +10,13 @@ import {
   upsertSongImagesDB,
 } from '@/supabase/songImagesDB';
 import { buildStoragePath, downloadImage, encodeWebp } from '@/utils/songImageFile';
-import { type PlannedAsset, type SongImagePlanStats, planSongImages } from '@/utils/songImagePlan';
-import { fetchTjNewSongs, isTjNewSongItem, resolveSearchYm } from '@/utils/tjNewSong';
+import {
+  type PlannedAsset,
+  type SongImagePlanStats,
+  planSongImages,
+  resolveSongImageSearchYm,
+} from '@/utils/songImagePlan';
+import { fetchTjNewSongs, isTjNewSongItem } from '@/utils/tjNewSong';
 
 /**
  * TJ 신곡 API의 표지·가수 사진을 WebP(품질 70)로 줄여 Storage `song-images`에 올리고
@@ -26,6 +31,7 @@ import { fetchTjNewSongs, isTjNewSongItem, resolveSearchYm } from '@/utils/tjNew
  *
  * 환경변수
  * - SONG_IMAGE_SEARCH_YM: 조회 시작 월 (기본 201401. API가 그 달~오늘을 한 번에 준다. 2008년부터는 실패함)
+ *   `current`면 recent-tj와 같은 기본 월이다. 매일 신곡 크롤링(crawl_recent_tj.yml) 뒤에 이 값으로 돈다.
  * - SONG_IMAGE_APPLY: 'true'면 실제로 쓴다
  * - SONG_IMAGE_LIMIT: 이번 실행에서 새로 받을 이미지 수 (기본 500)
  * - SONG_IMAGE_INTERVAL_MS: TJ 이미지 요청 간격 (기본 1000ms)
@@ -35,7 +41,6 @@ import { fetchTjNewSongs, isTjNewSongItem, resolveSearchYm } from '@/utils/tjNew
 const LOG_FILE = path.join('src', 'assets', 'songImageLog.txt');
 const SAMPLE_DIR = path.join('out', 'song-images-sample');
 
-const DEFAULT_SEARCH_YM = '201401';
 const APPLY = process.env.SONG_IMAGE_APPLY === 'true';
 const LIMIT = readPositiveInt('SONG_IMAGE_LIMIT', 500);
 const INTERVAL_MS = readPositiveInt('SONG_IMAGE_INTERVAL_MS', 1000);
@@ -223,7 +228,7 @@ async function main() {
     `\n=== backfill-song-images ${new Date().toISOString()} (${APPLY ? 'APPLY' : 'DRY RUN'}) ===`,
   );
 
-  const resolved = resolveSearchYm(process.env.SONG_IMAGE_SEARCH_YM?.trim() || DEFAULT_SEARCH_YM);
+  const resolved = resolveSongImageSearchYm(process.env.SONG_IMAGE_SEARCH_YM);
   if (!resolved.ok) {
     log(resolved.reason);
     process.exit(1);
