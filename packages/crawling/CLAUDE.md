@@ -303,16 +303,17 @@ IG_FROM_MANIFEST=out/instagram/2026-10-08/manifest.json pnpm ig-recent-images
 
 ### GitHub Actions 워크플로우
 
-| 워크플로우 파일                | 스케줄 (UTC)     | 스케줄 (KST)     | 타임아웃 | 실행 스크립트                                          |
-| ------------------------------ | ---------------- | ---------------- | -------- | ------------------------------------------------------ |
-| `crawl_recent_tj.yml`          | 매일 14:17       | 매일 23:17       | 30분     | `pnpm recent-tj` + `pnpm tj-badges`                    |
-| `translation_jpn.yml`          | 월·목 10:23      | 월·목 19:23      | 60분     | `pnpm trans-jpn`                                       |
-| `update_ky_youtube.yml`        | 목 14:43         | 목 23:43         | 60분     | `pnpm ky-youtube`                                      |
-| `verify_ky_youtube.yml`        | 월 14:37         | 월 23:37         | 60분     | `pnpm ky-verify`                                       |
-| `finalize_artist_of_month.yml` | 매일 15:13       | 매일 00:13       | 20분     | `pnpm finalize-artist` + `pnpm backfill-artist-images` |
-| `crawl_tj_chart.yml`           | 매달 1일 01:27   | 매달 1일 10:27   | 30분     | `pnpm tj-chart`                                        |
-| `backfill_artists.yml`         | 매달 1일 01:47   | 매달 1일 10:47   | 120분    | `pnpm backfill-artists` (스케줄은 최근 35일치만)       |
-| `crawl_tj_all_number.yml`      | 없음 (수동 전용) | 없음 (수동 전용) | 360분    | `pnpm tj-all-number` (1만 단위 10구간 matrix)          |
+| 워크플로우 파일                | 스케줄 (UTC)     | 스케줄 (KST)     | 타임아웃 | 실행 스크립트                                            |
+| ------------------------------ | ---------------- | ---------------- | -------- | -------------------------------------------------------- |
+| `crawl_recent_tj.yml`          | 매일 14:17       | 매일 23:17       | 30분     | `pnpm recent-tj` + `pnpm tj-badges`                      |
+| `translation_jpn.yml`          | 월·목 10:23      | 월·목 19:23      | 60분     | `pnpm trans-jpn`                                         |
+| `update_ky_youtube.yml`        | 목 14:43         | 목 23:43         | 60분     | `pnpm ky-youtube`                                        |
+| `verify_ky_youtube.yml`        | 월 14:37         | 월 23:37         | 60분     | `pnpm ky-verify`                                         |
+| `finalize_artist_of_month.yml` | 매일 15:13       | 매일 00:13       | 20분     | `pnpm finalize-artist` + `pnpm backfill-artist-images`   |
+| `crawl_tj_chart.yml`           | 매달 1일 01:27   | 매달 1일 10:27   | 30분     | `pnpm tj-chart`                                          |
+| `backfill_artists.yml`         | 매달 1일 01:47   | 매달 1일 10:47   | 120분    | `pnpm backfill-artists` (스케줄은 최근 35일치만)         |
+| `crawl_tj_all_number.yml`      | 없음 (수동 전용) | 없음 (수동 전용) | 360분    | `pnpm tj-all-number` (1만 단위 10구간 matrix)            |
+| `song_images.yml`              | 없음 (수동 전용) | 없음 (수동 전용) | 90분     | `pnpm song-images` (기본 드라이런, `apply` 체크 시 저장) |
 
 모든 워크플로우는 `workflow_dispatch`(수동)로도 실행할 수 있다.
 

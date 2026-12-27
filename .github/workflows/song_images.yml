@@ -1,0 +1,83 @@
+name: Song Images (TJ album covers)
+
+# 곡 앨범 표지를 TJ 신곡 API에서 받아 WebP로 줄여 Storage `song-images`에 올린다.
+# 이슈: docs/issues/20261227-2150-song-album-images.md
+# 지금은 수동 전용이다. 기본값은 드라이런(DB·Storage에 쓰지 않음)이고, 실제 저장은 apply를 켜야 한다.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "체크하면 Storage·DB에 실제로 쓴다. 비우면 드라이런(매칭 수·이미지 수·예상 용량만 출력)"
+        type: boolean
+        required: false
+        default: false
+      search_ym:
+        description: "조회 시작 월 YYYYMM (기본 201401 = 2014년~오늘 전체)"
+        required: false
+        default: "201401"
+      limit:
+        description: "이번 실행에서 새로 받을 이미지 수 (apply일 때만 의미 있음, 1초 간격이라 500장 ≈ 10분)"
+        required: false
+        default: "500"
+      sample:
+        description: "드라이런에서 실제로 받아 압축해 볼 표본 수 (0이면 안 받음)"
+        required: false
+        default: "30"
+
+# 이 워크플로는 저장소에 push하지 않는다(DB·Storage만 갱신). 읽기 권한이면 충분하다.
+permissions:
+  contents: read
+
+# 두 실행이 겹치면 같은 이미지를 두 번 받는다. 진행 중인 실행은 취소하지 않고 기다린다.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  song-images:
+    runs-on: ubuntu-latest
+    # 드라이런은 1~2분. apply는 limit × 1초 남짓이다(3,000장이면 약 1시간).
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup crawling
+        uses: ./.github/actions/setup-crawling
+        with:
+          supabase-url: ${{ secrets.SUPABASE_URL }}
+          supabase-key: ${{ secrets.SUPABASE_KEY }}
+
+      # 입력값은 run에 직접 넣지 않고 env로 넘긴다(스크립트가 형식을 검증한다).
+      - name: Backfill song images
+        working-directory: packages/crawling
+        env:
+          SONG_IMAGE_APPLY: ${{ inputs.apply && 'true' || 'false' }}
+          SONG_IMAGE_SEARCH_YM: ${{ inputs.search_ym }}
+          SONG_IMAGE_LIMIT: ${{ inputs.limit }}
+          SONG_IMAGE_SAMPLE: ${{ inputs.sample }}
+        run: pnpm run song-images
+
+      # 결과를 실행 요약에 남긴다. 실패해도 남겨야 원인을 볼 수 있다.
+      - name: Write summary
+        if: always()
+        working-directory: packages/crawling
+        run: |
+          if [ -f src/assets/songImageLog.txt ]; then
+            {
+              echo '```'
+              # 개별 실패 줄이 수천 개일 수 있어 요약에는 앞부분만 싣는다.
+              head -n 200 src/assets/songImageLog.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # 드라이런 표본(WebP)을 내려받아 화질을 눈으로 확인할 수 있게 한다.
+      - name: Upload dry-run sample
+        if: ${{ !inputs.apply }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: song-images-sample
+          path: packages/crawling/out/song-images-sample/
+          if-no-files-found: ignore
+          retention-days: 7
