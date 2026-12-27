@@ -17,6 +17,8 @@
     "tj-chart": "tsx src/cron/crawlTjChart.ts",
     "backfill-artists": "tsx src/cron/backfillArtists.ts",
     "backfill-artist-images": "tsx src/cron/backfillArtistImages.ts",
+    "song-images": "tsx src/cron/backfillSongImages.ts",
+    "song-images-purge": "tsx src/cron/purgeSongImages.ts",
     "finalize-artist": "tsx src/cron/finalizeArtistOfMonth.ts",
     "ig-recent-images": "tsx src/cron/makeInstagramRecentImages.ts",
     "ig-publish": "tsx src/cron/publishInstagramToBuffer.ts",
