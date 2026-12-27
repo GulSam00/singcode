@@ -215,6 +215,7 @@ crawlTjBadges.ts (pnpm tj-badges)
   └─ getSongsBadgeNullDB()        # badges is null 인 곡을 청크(500)로 조회
   └─ buildBadgeSearchUrl()        # strType=16 번호 검색
   └─ parseBadgeRow()              # ok / not_found / num_mismatch 구분 반환
+  └─ not_found면 메들리 재확인     # buildMedleySearchUrl(strType=32, 제목) → parseMedleyRow()
   └─ updateSongBadgesDB()         # 뱃지 조합별로 묶어 in(id) 갱신 (id 100개씩)
   └─ 이상 항목은 src/assets/tjBadgeErrors.txt 에 유형별로 append
 ```
@@ -223,9 +224,15 @@ crawlTjBadges.ts (pnpm tj-badges)
 
 `utils/tjBadge.ts`의 `sortBadges()`를 반드시 거쳐야 검색 페이지 경로와 차트 API 경로(`badgesFromChartItem`)가 같은 배열을 만든다.
 
+**곡번호 검색(`strType=16`)은 메들리를 돌려주지 않는다.** 메들리는 검색 결과의 별도 목록(`p.ico.medley`)에만 나오고,
+번호로는 메들리 검색(`strType=32`)도 안 되어 제목으로 찾는다(공백·보이지 않는 문자를 지워야 잡힌다: "댄스메들리 55"는 0건, "댄스메들리55"는 1건).
+그래서 `fetchBadgeRow(numTj, title)`는 번호 검색이 not_found면 메들리 검색으로 한 번 더 확인하고, 찾으면 `badges: []`·`isMedley: true`로 돌려준다.
+메들리 재확인 요청이 실패하면 not_found가 아니라 `fetch_failed`다. 메들리는 artist 칸이 참여 가수 목록이라 `TITLE_MISMATCH` 비교에서 뺀다.
+(2026-12 실측: 매일 NOT_FOUND로 남던 27곡 중 메들리 4곡이 이 경로로 살아 있는 곡이 됐다. 나머지 23곡은 TJ에서 실제로 내려간 번호이고 모두 `num_ky`가 있다.)
+
 `crawlRecentTJ`가 넣는 신곡도 `badges`가 `null`이므로, **`badges is null`만 보고 "TJ에서 사라진 곡"으로 판단하면 안 된다.** `crawl_recent_tj.yml`이 `recent-tj` 직후 `tj-badges`를 돌려 신곡 뱃지를 채운다.
 
-`_archive/removeDeadTjSongs.ts`(보관)는 후보를 `badges is null`로 추리되 **삭제 직전에 TJ로 다시 조회**한다. 살아 있으면 지우지 않고 뱃지를 채워주고, 조회 자체가 실패하면 건드리지 않는다. 재확인 전에 **차트에 오른 곡**(번호 검색에는 없어도 차트에는 오른다)과 **`num_ky` 보유 곡**(금영으로는 부를 수 있다)은 아예 제외한다.
+`_archive/removeDeadTjSongs.ts`(보관)는 후보를 `badges is null`로 추리되 **삭제 직전에 TJ로 다시 조회**한다. 살아 있으면 지우지 않고 뱃지를 채워주고, 조회 자체가 실패하면 건드리지 않는다. 재확인은 `fetchBadgeRow`에 제목을 함께 넘겨 메들리도 확인한다. 재확인 전에 **차트에 오른 곡**(번호 검색에는 없어도 차트에는 오른다)과 **`num_ky` 보유 곡**(금영으로는 부를 수 있다)은 아예 제외한다.
 
 `songs`를 참조하는 `invalid_ky_songs` · `verify_ky_songs`를 먼저 지워야 FK 제약에 걸리지 않는다. `invalid_ky_songs`와 `verify_ky_songs`는 별도 `song_id` 컬럼 없이 PK인 `id`가 곧 `songs.id`다.
 

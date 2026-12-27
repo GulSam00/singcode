@@ -86,7 +86,8 @@ let verifyCursor = 0;
 const verifyWorker = async () => {
   while (verifyCursor < toVerify.length) {
     const song = toVerify[verifyCursor++];
-    const result = await fetchBadgeRow(song.num_tj as string);
+    // 제목을 넘겨야 곡번호 검색에 안 나오는 메들리를 메들리 검색으로 재확인한다.
+    const result = await fetchBadgeRow(song.num_tj as string, song.title as string);
 
     if (result.status === 'ok') {
       // TJ에 살아 있다 → 삭제 대상이 아니라 뱃지 누락이었던 것

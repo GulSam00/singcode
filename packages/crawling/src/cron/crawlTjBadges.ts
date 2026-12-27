@@ -47,7 +47,7 @@ async function collectBadges(song: TargetSong) {
   const numTj = song.num_tj!;
   const label = `${song.title} - ${song.artist}`;
 
-  const result = await fetchBadgeRow(numTj);
+  const result = await fetchBadgeRow(numTj, song.title);
 
   if (result.status === 'fetch_failed') {
     logError('FETCH_FAILED', numTj, `error=${result.message}`, label);
@@ -69,7 +69,9 @@ async function collectBadges(song: TargetSong) {
   }
 
   // 번호는 맞는데 곡 정보가 다르면 DB 쪽 제목/아티스트가 낡았다는 신호다.
-  if (result.row.title !== song.title || result.row.artist !== song.artist) {
+  // 메들리는 artist 칸이 참여 가수 목록이라 비교하면 매번 불일치로 찍히므로 건너뛴다.
+  const isInfoChanged = result.row.title !== song.title || result.row.artist !== song.artist;
+  if (!result.row.isMedley && isInfoChanged) {
     logError('TITLE_MISMATCH', numTj, `tj="${result.row.title} - ${result.row.artist}"`, label);
   }
 
