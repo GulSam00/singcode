@@ -1,0 +1,70 @@
+name: Publish Instagram Recent Songs
+
+on:
+  schedule:
+    # 매일 KST 20:37 (UTC 11:37). 게시일(3일 주기)인지는 스크립트가 IG_ENFORCE_CYCLE로 판단한다.
+    # 월·목 번역 배치(KST 19:23) 뒤에 돌아 그날 번역된 일본곡이 이미지에 들어간다.
+    - cron: "37 11 * * *"
+  workflow_dispatch:
+    inputs:
+      post_date:
+        description: "게시일 YYYY-MM-DD (비우면 오늘 KST, 수동 실행은 3일 주기를 따지지 않는다)"
+        required: false
+      mode:
+        description: "preview: 캡션만 출력 / draft: Buffer 초안 / queue: Buffer 대기열 / now: 바로 게시"
+        required: false
+        default: preview
+        type: choice
+        options: [preview, draft, queue, now]
+
+# 저장소에 push하지 않는다. 이미지·매니페스트는 아티팩트로만 남긴다.
+permissions:
+  contents: read
+
+# 같은 날 두 번 게시되지 않게 겹쳐 돌지 않는다. 스크립트도 최근 게시물 첫 줄로 중복을 한 번 더 거른다.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+
+      - name: Setup crawling
+        uses: ./.github/actions/setup-crawling
+        with:
+          supabase-url: ${{ secrets.SUPABASE_URL }}
+          supabase-key: ${{ secrets.SUPABASE_KEY }}
+
+      # 금영(KY)판은 3일 안에 KY 번호가 있는 신곡이 거의 없어 이번에는 TJ판만 올린다 (이슈 20261027-1001).
+      - name: Make images - makeInstagramRecentImages.ts
+        working-directory: packages/crawling
+        env:
+          IG_EDITIONS: TJ
+          IG_POST_DATE: ${{ inputs.post_date }}
+          IG_ENFORCE_CYCLE: ${{ github.event_name == 'schedule' }}
+        run: pnpm run ig-recent-images
+
+      # 예약 실행의 모드는 저장소 변수 IG_PUBLISH_MODE로 정한다(없으면 draft). 첫 게시물을 확인한 뒤 queue로 바꾼다.
+      - name: Publish to Buffer - publishInstagramToBuffer.ts
+        working-directory: packages/crawling
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          BUFFER_CHANNEL_ID: ${{ vars.BUFFER_CHANNEL_ID }}
+          IG_POST_DATE: ${{ inputs.post_date }}
+          IG_PUBLISH_MODE: ${{ inputs.mode || vars.IG_PUBLISH_MODE || 'draft' }}
+        run: pnpm run ig-publish
+
+      - name: Upload images and manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instagram-${{ github.run_id }}
+          path: packages/crawling/out/instagram/
+          if-no-files-found: ignore
+          retention-days: 30

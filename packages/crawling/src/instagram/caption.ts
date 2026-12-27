@@ -1,0 +1,131 @@
+import type { ManifestPost } from './manifest';
+import type { InstaSong, PostKind } from './recentSongPosts';
+import type { Edition } from './renderSlide';
+import { formatPeriodLabel } from './schedule';
+
+/**
+ * 인스타그램 캡션 최대 길이. Buffer는 UTF-16 코드 단위로 세고 줄바꿈 하나를 2로 센다.
+ * https://developers.buffer.com/guides/character-limits.md
+ */
+export const CAPTION_LIMIT = 2200;
+/** 인스타그램은 2025-12부터 게시물당 해시태그를 5개까지만 받는다. */
+export const MAX_HASHTAGS = 5;
+/** 대체 텍스트는 짧을수록 화면 낭독기가 읽기 좋다. 한 장에 5곡이라 보통 300자 안쪽이다. */
+export const ALT_TEXT_LIMIT = 1000;
+
+const HASHTAGS: Record<PostKind, readonly string[]> = {
+  general: ['#노래방', '#노래방신곡', '#TJ노래방', '#노래추천', '#싱코드'],
+  jpop: ['#노래방', '#TJ노래방', '#JPOP', '#일본노래', '#싱코드'],
+};
+
+const NUMBER_COLUMN: Record<Edition, keyof Pick<InstaSong, 'num_tj' | 'num_ky'>> = {
+  TJ: 'num_tj',
+  KY: 'num_ky',
+};
+
+const EDITION_LABEL: Record<Edition, string> = { TJ: 'TJ', KY: '금영(KY)' };
+
+export interface CaptionInput {
+  edition: Edition;
+  kind: PostKind;
+  period: { from: string; to: string };
+  total: number;
+  omittedCount: number;
+  slides: InstaSong[][];
+}
+
+/** Buffer와 같은 방식으로 캡션 길이를 센다 (UTF-16 코드 단위 + 줄바꿈마다 1 추가). */
+export const measureCaption = (text: string): number =>
+  text.length + (text.match(/\n/g)?.length ?? 0);
+
+/** 캡션 첫 줄. 같은 게시물을 두 번 올리지 않았는지 확인할 때도 이 줄로 비교한다. */
+export const buildCaptionHeadline = ({
+  edition,
+  kind,
+  period,
+}: Pick<CaptionInput, 'edition' | 'kind' | 'period'>): string => {
+  const label = formatPeriodLabel(period.from, period.to);
+  const subject = kind === 'jpop' ? 'J-POP 신곡' : '신곡';
+  return `🎤 ${EDITION_LABEL[edition]} 노래방 ${subject} | ${label}`;
+};
+
+/** 번역 표기가 원어와 다를 때만 괄호로 덧붙인다. "Lemon"처럼 그대로인 번역은 붙이지 않는다. */
+const withKorean = (original: string, korean?: string | null): string =>
+  korean && korean !== original ? `${original} (${korean})` : original;
+
+/**
+ * 곡 한 줄: "번호 제목 - 가수". 번역된 일본곡은 바뀐 항목 뒤에 한국어 표기를 괄호로 붙인다.
+ * 원어를 앞에 두는 이유는 인스타 검색이 캡션 원문을 잡기 때문이다.
+ */
+export const formatSongLine = (song: InstaSong, edition: Edition): string => {
+  const number = song[NUMBER_COLUMN[edition]] ?? '';
+  const title = withKorean(song.title, song.title_ko);
+  const artist = withKorean(song.artist, song.artist_ko);
+  return `${number} ${title} - ${artist}`.trim();
+};
+
+/**
+ * 게시물 캡션을 만든다. 이미지에 실린 곡을 번호와 함께 나열해서, 이미지를 넘기지 않고도
+ * 번호를 복사할 수 있게 한다. 길이 제한을 넘으면 뒤쪽 곡부터 줄이고 "외 N곡"으로 표시한다.
+ */
+export function buildCaption(input: CaptionInput): string {
+  const { edition, kind, total, omittedCount, slides } = input;
+  const songs = slides.flat();
+  const subject = kind === 'jpop' ? 'J-POP 신곡' : '신곡';
+
+  const head = [
+    buildCaptionHeadline(input),
+    '',
+    `최근 3일 동안 ${EDITION_LABEL[edition]}에 들어온 ${subject} ${total}곡이에요.`,
+    '노래방 가기 전에 번호 저장해 두세요!',
+    '',
+  ];
+  const tail = [
+    '',
+    '번호 검색과 부를 곡 저장은 프로필 링크의 싱코드(singcode.kr)에서 할 수 있어요.',
+    '',
+    HASHTAGS[kind].slice(0, MAX_HASHTAGS).join(' '),
+  ];
+
+  const compose = (shownCount: number): string => {
+    const lines = songs.slice(0, shownCount).map(song => formatSongLine(song, edition));
+    const hidden = omittedCount + (songs.length - shownCount);
+    if (hidden > 0) lines.push(`외 ${hidden}곡`);
+    return [...head, ...lines, ...tail].join('\n');
+  };
+
+  // 곡이 최대 30곡이라 길어도 몇 번 안에 끝난다. 곡을 다 빼도 넘치면 머리말·꼬리말이 잘못된 것이다.
+  for (let shown = songs.length; shown >= 0; shown -= 1) {
+    const caption = compose(shown);
+    if (measureCaption(caption) <= CAPTION_LIMIT) return caption;
+  }
+  throw new Error(`캡션 머리말·꼬리말만으로 ${CAPTION_LIMIT}자를 넘습니다.`);
+}
+
+/** 장마다 붙이는 대체 텍스트. 화면 낭독기 사용자도 그 장의 곡과 번호를 들을 수 있게 한다. */
+export function buildAltText(
+  input: Pick<CaptionInput, 'edition' | 'kind' | 'period'>,
+  songs: InstaSong[],
+  pageIndex: number,
+  pageCount: number,
+): string {
+  const label = formatPeriodLabel(input.period.from, input.period.to);
+  const subject = input.kind === 'jpop' ? 'J-POP 신곡' : '신곡';
+  const prefix = `${EDITION_LABEL[input.edition]} 노래방 ${subject} ${label} (${pageIndex + 1}/${pageCount}): `;
+  const body = songs.map(song => formatSongLine(song, input.edition)).join(', ');
+  const text = prefix + body;
+  return text.length <= ALT_TEXT_LIMIT ? text : `${text.slice(0, ALT_TEXT_LIMIT - 1)}…`;
+}
+
+/** 매니페스트의 게시물 하나에서 캡션 입력을 만든다. */
+export const toCaptionInput = (
+  post: ManifestPost,
+  period: CaptionInput['period'],
+): CaptionInput => ({
+  edition: post.edition,
+  kind: post.kind,
+  period,
+  total: post.total,
+  omittedCount: post.omittedCount,
+  slides: post.slides,
+});

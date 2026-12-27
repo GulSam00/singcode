@@ -19,6 +19,7 @@
     "backfill-artist-images": "tsx src/cron/backfillArtistImages.ts",
     "finalize-artist": "tsx src/cron/finalizeArtistOfMonth.ts",
     "ig-recent-images": "tsx src/cron/makeInstagramRecentImages.ts",
+    "ig-publish": "tsx src/cron/publishInstagramToBuffer.ts",
     "lint": "eslint .",
     "test": "vitest run",
     "format": "prettier --write \"**/*.{ts,tsx,md}\""
