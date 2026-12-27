@@ -76,12 +76,16 @@ const textWithOriginal = (
   translated: string | null | undefined,
   original: string,
   style: Style,
-): Node[] => [
-  h({ ...ellipsis, ...style }, translated || original),
-  ...(translated
-    ? [h({ ...ellipsis, fontSize: 23, lineHeight: 1.3, color: COLOR.sub }, original)]
-    : []),
-];
+): Node[] => {
+  // "Lemon"처럼 번역 결과가 원문과 같으면 같은 글자가 두 줄로 나오지 않게 번역이 없는 것으로 본다.
+  const shown = translated && translated !== original ? translated : null;
+  return [
+    h({ ...ellipsis, ...style }, shown || original),
+    ...(shown
+      ? [h({ ...ellipsis, fontSize: 23, lineHeight: 1.3, color: COLOR.sub }, original)]
+      : []),
+  ];
+};
 
 /** 곡 한 줄. 위아래를 굵은 선으로 구분하는 목록표 모양이고, 상자나 모서리 둥글림은 쓰지 않는다. */
 const songRow = (song: InstaSong, edition: Edition): Node => {
