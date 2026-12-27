@@ -4,7 +4,7 @@ import {
   categorizeTjThumbnail,
   classifyTjThumbnail,
 } from './tjAlbumImage';
-import { isTjNewSongItem } from './tjNewSong';
+import { type ResolveSearchYmResult, isTjNewSongItem, resolveSearchYm } from './tjNewSong';
 
 /**
  * TJ 신곡 API 응답 → "무엇을 받아 올리고, 어느 곡에 붙일지" 계획. 네트워크·DB 없이 도는 순수 함수다.
@@ -144,4 +144,25 @@ export function planSongImages({
       assetsToFetch: assetsToFetch.length,
     },
   };
+}
+
+/** 과거 전체를 채울 때의 시작 월. 이 API는 200801부터는 실패한다(resultCode 04). */
+export const BACKFILL_SEARCH_YM = '201401';
+/** 매일 신곡 크롤링 뒤에 쓰는 값. recent-tj와 같은 기본 월(KST 이번 달, 1~3일은 지난달)을 쓴다. */
+export const CURRENT_SEARCH_YM = 'current';
+
+/**
+ * `SONG_IMAGE_SEARCH_YM` 해석.
+ * - 비어 있음 → 201401 (과거 전체 백필)
+ * - `current` → recent-tj와 같은 기본 월. 매일 32,000곡(10MB)을 받지 않고 이번 달 신곡만 본다.
+ * - YYYYMM → 그 달부터 (형식·미래 달 검증은 resolveSearchYm)
+ */
+export function resolveSongImageSearchYm(
+  raw: string | undefined,
+  now: Date = new Date(),
+): ResolveSearchYmResult {
+  const value = raw?.trim();
+  if (!value) return { ok: true, searchYm: BACKFILL_SEARCH_YM };
+  if (value === CURRENT_SEARCH_YM) return resolveSearchYm(undefined, now);
+  return resolveSearchYm(value, now);
 }

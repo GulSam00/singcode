@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { planSongImages } from './songImagePlan';
+import { planSongImages, resolveSongImageSearchYm } from './songImagePlan';
 
 const BASE = 'https://www.tjmedia.com/SONG_ALBUMIMG';
 
@@ -83,5 +83,27 @@ describe('planSongImages', () => {
       linkedSongIds: new Set(),
     });
     expect(plan.stats.songsToLink).toBe(1);
+  });
+});
+
+describe('resolveSongImageSearchYm', () => {
+  // 2026-12-27 12:00 KST
+  const now = new Date('2026-12-27T03:00:00Z');
+
+  it('비어 있으면 과거 전체(201401)', () => {
+    expect(resolveSongImageSearchYm(undefined, now)).toEqual({ ok: true, searchYm: '201401' });
+    expect(resolveSongImageSearchYm('  ', now)).toEqual({ ok: true, searchYm: '201401' });
+  });
+
+  it('current는 recent-tj 기본 월 (1~3일은 지난달)', () => {
+    expect(resolveSongImageSearchYm('current', now)).toEqual({ ok: true, searchYm: '202612' });
+    const jan2 = new Date('2027-01-02T03:00:00Z');
+    expect(resolveSongImageSearchYm('current', jan2)).toEqual({ ok: true, searchYm: '202612' });
+  });
+
+  it('YYYYMM은 검증해서 그대로, 틀린 값은 거부', () => {
+    expect(resolveSongImageSearchYm('202611', now)).toEqual({ ok: true, searchYm: '202611' });
+    expect(resolveSongImageSearchYm('2026-11', now).ok).toBe(false);
+    expect(resolveSongImageSearchYm('202701', now).ok).toBe(false);
   });
 });
