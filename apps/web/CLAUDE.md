@@ -84,10 +84,6 @@ Three different Supabase clients for different contexts:
 
 Song searches go through `GET /api/open_songs/[type]/[param]` which proxies to `@repo/open-api`. Search types: `title`, `singer`, `composer`, `lyricist`, `no`, `release`, `popular`. The `brand` query param selects the karaoke brand.
 
-### AI Chat
-
-`POST /api/chat` proxies to OpenAI (using the `openai` package). Client-side in `src/lib/api/openAIchat.ts`, UI in `src/app/search/ChatBot.tsx`.
-
 ## Environment Variables
 
 Required in `.env` / `.env.development.local`:
@@ -96,7 +92,6 @@ Required in `.env` / `.env.development.local`:
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_URL` (server-only, used in legacy API client)
 - `SUPABASE_ANON_KEY` (server-only)
-- OpenAI key for chat feature
 
 ## Git Conventions
 
