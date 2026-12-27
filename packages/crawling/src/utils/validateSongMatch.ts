@@ -1,6 +1,4 @@
-import dotenv from 'dotenv';
-import OpenAI from 'openai';
-
+import { OPENAI_MODELS, requestJsonCompletion } from './openai';
 import {
   type AiMatchResult,
   type ArtistRelation,
@@ -9,8 +7,6 @@ import {
   parseAiMatchResponse,
   precheckSongMatch,
 } from './songMatchPrecheck';
-
-dotenv.config();
 
 /** 판정 결과. path는 어느 단계에서 결정됐는지, reason은 그 근거(로그용). */
 export type SongMatchDecision = {
@@ -50,32 +46,17 @@ Rules:
 Return only JSON: {"same": boolean, "reason": "<one short sentence>"}
 `;
 
-let client: OpenAI | undefined;
-
-// 키가 없으면 OpenAI 생성자가 예외를 던지므로, import 시점이 아니라 실제로 부를 때 만든다(테스트가 키 없이 돈다).
-const getClient = (): OpenAI => {
-  client ??= new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-  return client;
-};
-
 export const askOpenAI: AiJudge = async (input, found, relations) => {
-  const response = await getClient().chat.completions.create({
-    model: 'gpt-4o-mini',
-    messages: [
-      { role: 'system', content: SYSTEM_PROMPT },
-      {
-        role: 'user',
-        content:
-          `Pair A: "${input.title}" by "${input.artist}"\n` +
-          `Pair B: "${found.title}" by "${found.artist}"\n` +
-          `Hints:\n${relations}`,
-      },
-    ],
-    response_format: { type: 'json_object' },
-    temperature: 0,
+  const content = await requestJsonCompletion({
+    model: OPENAI_MODELS.songMatch,
+    system: SYSTEM_PROMPT,
+    user:
+      `Pair A: "${input.title}" by "${input.artist}"\n` +
+      `Pair B: "${found.title}" by "${found.artist}"\n` +
+      `Hints:\n${relations}`,
   });
   // 비었거나 형식이 깨진 응답은 예외 — "불일치"로 돌려주면 검증 배치가 맞는 번호를 지운다.
-  return parseAiMatchResponse(response.choices[0]?.message.content);
+  return parseAiMatchResponse(content);
 };
 
 /**
