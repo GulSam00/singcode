@@ -17,7 +17,7 @@ API는 JPEG와 공개 이미지 URL을 요구하므로 Supabase Storage 공개 �
 - [x] ~~Supabase Storage 공개 버킷 생성~~ — Buffer 경유로 바꿔 필요 없어짐 (이미지는 Buffer에 직접 업로드)
 - [x] 이미지 업로드 후 Buffer API로 게시하는 스크립트 (`pnpm ig-publish`)
 - [x] 주 1회 GitHub Actions 워크플로우 (`publish_instagram.yml`, 일요일 KST 01:37, TJ판만. 처음엔 3일 주기였다)
-- [ ] 게시 캡션·해시태그 문구 확정 (초안 작성, 사용자 확인 대기)
+- [x] 게시 캡션·해시태그 문구 확정 (2026-12-27 사용자 확인: 디자인·"N월 N주차" 표기, 일요일 게시물 2개)
 - [ ] 첫 Buffer 초안 확인 후 저장소 변수 `IG_PUBLISH_MODE=queue`로 자동 게시 전환 (사용자 작업 대기)
 
 ## 로그
