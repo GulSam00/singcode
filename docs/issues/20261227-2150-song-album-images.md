@@ -1,0 +1,64 @@
+---
+id: 20261227-2150-song-album-images
+title: 곡 앨범 표지를 Storage에 WebP로 저장 (TJ 신곡 API)
+status: doing
+priority: medium
+created: 2026-12-27
+external:
+---
+
+## 맥락
+
+인스타 신곡 게시물과 앞으로 singcode.kr 곡 카드에 곡마다 앨범 표지를 넣으려 한다.
+TJ 월별 신곡 API(`newSongOfMonth`)의 `thumbnailImg`가 TJ 번호에 붙은 실제 표지라 이름 매칭이 필요 없다.
+
+사용자 결정 (2026-12-27)
+
+- 출처 순서: **TJ 먼저**, 없으면 Deezer → Apple Music → …(체인은 다음 단계)
+- 표지가 없으면 **가수 사진**을 쓴다 (TJ `SINGER`)
+- 주소만 저장하지 않고 **Supabase Storage에 복사**, **WebP 품질 70**(360px 유지)
+- **2014년 이후 과거 표지까지 모두** 저장. 곡 카드에도 쓸 예정(UI는 이번 범위 밖)
+
+조사 결과 (2026-12-27)
+
+- 폴더별 의미: `SONG_MATCH`=곡 표지(파일명 = 6자리 TJ 번호), `ALBUM`=앨범 표지, `SINGER`=가수 사진,
+  `GENRE`=여러 곡이 함께 쓰는 장르 기본 그림(버림). `_thumb` 72px, 빼면 360px.
+- TJ는 없는 파일에도 **HTTP 200 + text/html**을 준다 → content-type 확인 필수, 번호로 URL을 지어내지 않는다.
+- `searchYm=201401` 한 번에 32,521곡(10MB). `200801`은 resultCode 04로 실패 → 2014년 이전은 이 API로 못 채운다.
+- 표지 비율: 2014~2024 발매 15~33%, 2025 78%, 2026 95%.
+- 드라이런(DB 매칭 없이 API 전체 기준): 이미지 붙일 곡 12,783, 중복 뺀 이미지 11,444장,
+  표본 30장 원본 평균 48.2KB → WebP 13.3KB(72% 감소), **예상 약 150MB**.
+- 이용 조건: TJ 사이트에 웹 이용약관 없음(개인정보처리방침 등만). robots.txt는 `SONG_ALBUMIMG`·`legacy/api`를 막지 않는다.
+  표지 저작권은 음반사에 있어 복제 보관의 부담이 주소 저장보다 크다 → 출처별 삭제 스크립트를 둔다.
+
+설계
+
+- `image_assets`(Storage 파일 1개 = 1행, `(source, source_key)` unique) + `song_images`(곡 → 파일).
+  ALBUM·SINGER는 여러 곡이 한 파일을 함께 쓴다. 스키마: `apps/web/song-images-schema.sql`.
+- 버킷 `song-images`: 공개 읽기, 쓰기는 service_role만, WebP만·200KB 상한.
+  경로에 내용 해시를 붙여(`tj/song/071868-1a2b3c4d.webp`) 내용이 바뀌지 않으니 cache-control 1년 → egress 절감.
+- `pnpm song-images`: 기본 드라이런. `SONG_IMAGE_APPLY=true`일 때만 쓴다. 한 번에 `SONG_IMAGE_LIMIT`장(기본 500),
+  요청 간격 1초. 시작할 때 이미 올린 파일·이미지 붙은 곡을 읽어 건너뛰므로 끊겨도 이어받는다.
+- `pnpm song-images-purge`: 출처(·키)로 Storage 파일 → DB 행 순으로 삭제. 기본 미리보기.
+
+## 완료 조건
+
+1단계 (코드, PR)
+
+- [x] 테이블·버킷·RLS SQL (`apps/web/song-images-schema.sql`)
+- [x] TJ 이미지 분류·다운로드(content-type 확인)·WebP 압축·Storage 업로드 코드 + 단위 테스트
+- [x] 백필 스크립트(드라이런 기본, 나눠 받기·이어받기)와 출처별 삭제 스크립트
+- [x] DB 없이 드라이런: 이미지 수·예상 용량 확인
+
+2단계 (사용자 확인 후)
+
+- [ ] `songs.id`가 uuid인지 확인 후 스키마 SQL 실행 (사용자 작업 대기)
+- [ ] Supabase Storage 현재 사용량 확인 (무료 1GB, 이번 추가 약 150MB)
+- [ ] service_role 키로 실데이터 드라이런 → songs 매칭 수 확인
+- [ ] `SONG_IMAGE_APPLY=true`로 나눠 실행 (500장씩이면 약 23회, 회당 10분 남짓)
+- [ ] 매일 신곡에 붙이기: `crawl_recent_tj.yml`에서 `recent-tj` 다음 `song-images`(`SONG_IMAGE_SEARCH_YM`=이번 달)
+- [ ] TJ에 없는 곡용 체인(Deezer → Apple Music → …)과 "못 찾음" 기록
+
+## 로그
+
+- 2026-12-27: 등록, 조사·1단계 코드 작성. 출처 순서·Storage·WebP 70·과거 전체 저장은 사용자 결정

@@ -18,6 +18,8 @@ pnpm tj-badges         # TJ 반주 버전 뱃지(MV/MR/LV/60) 수집 (badges가 
 pnpm tj-chart          # TJ 공식 차트(TOP100) 전월분 수집
 pnpm backfill-artists  # songs.artist에서 artists 마스터 테이블 백필
 pnpm backfill-artist-images # artists.image_url을 Deezer 공개 API로 채움 (키 불필요)
+pnpm song-images      # TJ 신곡 API 표지·가수 사진 → WebP 70 → Storage song-images (기본 드라이런, SONG_IMAGE_APPLY=true로 기록)
+pnpm song-images-purge # 출처별 곡 이미지 삭제 (SONG_IMAGE_PURGE_SOURCE, 기본 미리보기)
 pnpm finalize-artist   # 이달의 아티스트 월간 확정 (지난달 투표 집계 → 순위 저장)
 pnpm trans-jpn         # 일본곡 제목/아티스트 한국어 번역 (TRANS_JPN_DRY_RUN=1로 미리보기)
 pnpm ig-recent-images  # 최근 3일 TJ 신곡으로 인스타그램용 TJ·KY 이미지 생성 (IG_POST_DATE로 게시일 지정, 신곡이 없으면 건너뜀)
@@ -144,13 +146,15 @@ crawlYoutubeVerify.ts (pnpm ky-verify)
 
 ### Supabase 테이블
 
-| 테이블             | 용도                                       |
-| ------------------ | ------------------------------------------ |
-| `songs`            | 메인 곡 데이터 (TJ/KY 번호 포함)           |
-| `invalid_ky_songs` | KY 번호 수집 실패 목록 (재시도 기록 포함)  |
-| `verify_ky_songs`  | KY 번호 검증 완료 목록                     |
-| `chart_rankings`   | TJ 공식 차트 월별/장르별 순위              |
-| `artists`          | 아티스트 마스터 (name, name_ko, image_url) |
+| 테이블             | 용도                                                        |
+| ------------------ | ----------------------------------------------------------- |
+| `songs`            | 메인 곡 데이터 (TJ/KY 번호 포함)                            |
+| `invalid_ky_songs` | KY 번호 수집 실패 목록 (재시도 기록 포함)                   |
+| `verify_ky_songs`  | KY 번호 검증 완료 목록                                      |
+| `chart_rankings`   | TJ 공식 차트 월별/장르별 순위                               |
+| `artists`          | 아티스트 마스터 (name, name_ko, image_url)                  |
+| `image_assets`     | Storage `song-images`에 올린 곡 이미지 파일 (출처·키당 1개) |
+| `song_images`      | 곡 → 이미지 파일 (곡당 1개)                                 |
 
 ### AI 유틸
 
@@ -202,6 +206,27 @@ crawlRecentTJ.ts (pnpm recent-tj)
 - **exit code 1**: `RECENT_TJ_SEARCH_YM` 형식 오류·미래 달, API 오류·응답 형식 불일치, 유효 곡 0곡, insert 시도가 모두 실패. 중복만 있는 날은 정상이다.
 - `RECENT_TJ_DRY_RUN=true`면 넣을 곡만 출력하고 DB에 쓰지 않는다(Supabase 환경변수 없이 돈다).
 - 놓친 기간 복구: Actions `crawl_recent_tj.yml`을 수동 실행하며 `search_ym`에 시작 월(예: `202611`)을 넣는다. 그 달부터 오늘까지를 다시 넣고 이미 있는 곡은 건너뛴다.
+
+### 곡 이미지 (앨범 표지)
+
+이슈 `20261227-2150-song-album-images`. 스키마는 `apps/web/song-images-schema.sql`.
+
+```
+backfillSongImages.ts (pnpm song-images)
+  └─ fetchTjNewSongs(SONG_IMAGE_SEARCH_YM, 기본 201401)  # 그 달~오늘 전부. 200801은 실패(resultCode 04)
+  └─ planSongImages()       # utils/songImagePlan.ts — (source, key)당 파일 하나, 이미 올린 파일·이미지 붙은 곡 건너뜀
+  └─ downloadImage()        # utils/songImageFile.ts — content-type이 image/*가 아니면 not_image
+  └─ encodeWebp()           # 360px 유지, 품질 70
+  └─ Storage 업로드 → image_assets upsert → song_images upsert
+```
+
+- `thumbnailImg` 폴더: `SONG_MATCH`(곡 표지)·`ALBUM`(앨범 표지) → `kind=album`, `SINGER` → `kind=artist`, `GENRE`(장르 공용 그림)는 버린다.
+  분류는 `utils/tjAlbumImage.ts`. 모르는 경로 형식은 버리고 드라이런의 "모르는 형식" 수로 드러난다.
+- **TJ는 없는 이미지에도 HTTP 200 + text/html을 준다.** content-type을 꼭 보고, 번호로 URL을 지어내지 않는다.
+- Storage 경로에 내용 해시가 붙는다(`tj/song/071868-1a2b3c4d.webp`). 같은 경로의 내용이 바뀌지 않으므로 cache-control 1년.
+- 기본 드라이런이고 Supabase 환경변수 없이도 돈다(매칭 생략, 표본 `SONG_IMAGE_SAMPLE`장을 받아 `out/song-images-sample/`에 저장하고 예상 용량 출력).
+  `SONG_IMAGE_APPLY=true`는 service_role 키 필요, 한 번에 `SONG_IMAGE_LIMIT`장(기본 500), 요청 간격 `SONG_IMAGE_INTERVAL_MS`(기본 1000).
+- 삭제는 `pnpm song-images-purge`로 Storage 파일 → `image_assets` 순으로 한다(`song_images`는 cascade). SQL로 행만 지우면 파일이 고아로 남는다.
 
 ### TJ 반주 버전 뱃지 파이프라인
 
