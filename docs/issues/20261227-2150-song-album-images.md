@@ -53,10 +53,10 @@ TJ 월별 신곡 API(`newSongOfMonth`)의 `thumbnailImg`가 TJ 번호에 붙은 
 2단계 (사용자 확인 후)
 
 - [x] `songs.id`가 uuid인지 확인 후 스키마 SQL 실행 (사용자, 2026-12-27)
-- [ ] Supabase Storage 현재 사용량 확인 (무료 1GB, 이번 추가 약 150MB)
+- [ ] Supabase Storage 현재 사용량 확인 (무료 1GB, 이번 추가 약 130MB) — 사용자 확인 대기
 - [x] 수동 워크플로 `song_images.yml` 추가 (기본 드라이런, 표본 WebP를 아티팩트로)
-- [ ] service_role 키로 실데이터 드라이런 → songs 매칭 수 확인
-- [ ] `SONG_IMAGE_APPLY=true`로 나눠 실행 (500장씩이면 약 23회, 회당 10분 남짓)
+- [x] service_role 키로 실데이터 드라이런 → 12,765곡 매칭(미매칭 25), 11,421장
+- [x] `apply`로 나눠 실행 — 500 + 약 2,650 + 2,400×3 + 1,055. 실패 0. 한 장에 약 2초라 회당 2,400장이 90분 제한 안쪽
 - [ ] 매일 신곡에 붙이기: `crawl_recent_tj.yml`에서 `recent-tj` 다음 `song-images`(`SONG_IMAGE_SEARCH_YM`=이번 달)
 - [ ] TJ에 없는 곡용 체인(Deezer → Apple Music → …)과 "못 찾음" 기록
 
@@ -64,3 +64,4 @@ TJ 월별 신곡 API(`newSongOfMonth`)의 `thumbnailImg`가 TJ 번호에 붙은 
 
 - 2026-12-27: 등록, 조사·1단계 코드 작성. 출처 순서·Storage·WebP 70·과거 전체 저장은 사용자 결정
 - 2026-12-27: PR #376 머지. 사용자가 songs.id uuid 확인·스키마 SQL 실행. 드라이런용 수동 워크플로 추가
+- 2026-12-27: 실데이터 드라이런 후 사용자 승인(500장 시험 → 나머지). 6회 실행으로 11,421장 저장, 12,765곡 연결, 실패 0
