@@ -221,23 +221,17 @@ const buildTree = (songs: InstaSong[], meta: RenderMeta): Node => {
         h({ fontSize: 26, color: COLOR.sub }, '노래방 번호 검색 · J-POP 한글 검색'),
       ]),
 
-      // 기간을 크게 내세우고, 어느 번호(TJ·KY)인지 옆에 이니셜로 밝힌다.
+      // 기간을 크게 내세운다. 곡 행마다 TJ·KY 번호가 이니셜과 함께 나오므로 판 표시 뱃지는 두지 않는다.
       h(
-        { alignItems: 'center', justifyContent: 'space-between', marginTop: 36, marginBottom: 36 },
-        [
-          h(
-            {
-              fontSize: meta.periodLabel.length > 7 ? 104 : 116,
-              fontWeight: 700,
-              lineHeight: 1,
-              letterSpacing: -3,
-            },
-            meta.periodLabel,
-          ),
-          h({ padding: '2px 20px', background: COLOR.ink }, [
-            h({ fontSize: 64, fontWeight: 700, color: COLOR.bg, letterSpacing: 2 }, meta.edition),
-          ]),
-        ],
+        {
+          marginTop: 36,
+          marginBottom: 36,
+          fontSize: meta.periodLabel.length > 7 ? 104 : 116,
+          fontWeight: 700,
+          lineHeight: 1,
+          letterSpacing: -3,
+        },
+        meta.periodLabel,
       ),
 
       h({ flexDirection: 'column', flex: 1 }, [
