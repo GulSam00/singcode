@@ -4,7 +4,7 @@ import { planSongImages, resolveSongImageSearchYm } from './songImagePlan';
 
 const BASE = 'https://www.tjmedia.com/SONG_ALBUMIMG';
 
-const item = (pro: number, thumbnailImg: string) => ({
+const item = (pro: number, thumbnailImg: string | null) => ({
   pro,
   indexTitle: `곡${pro}`,
   indexSong: '가수',
@@ -41,6 +41,7 @@ describe('planSongImages', () => {
       items: [
         item(1, `${BASE}/GENRE/genre_0101_02_thumb.jpg`),
         item(2, ''),
+        item(4, null), // 이미지 없는 곡은 TJ가 null로 보낸다 — 형식 오류가 아니라 빈 값이다
         item(3, `${BASE}/SINGER/B1_thumb.jpg`),
         { pro: 'bad' },
       ],
@@ -51,7 +52,7 @@ describe('planSongImages', () => {
 
     expect(plan.assetsToFetch).toHaveLength(0);
     expect(plan.stats).toMatchObject({ invalidItems: 1, unmatchedNumTj: 1, songsToLink: 0 });
-    expect(plan.stats.byCategory).toMatchObject({ genre: 1, empty: 1, tj_singer: 1 });
+    expect(plan.stats.byCategory).toMatchObject({ genre: 1, empty: 2, tj_singer: 1 });
   });
 
   it('이어받기: 이미 올린 파일은 받지 않고 곡만 잇고, 이미 붙은 곡은 건너뛴다', () => {

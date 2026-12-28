@@ -30,11 +30,12 @@ export interface TjNewSongItem {
   indexTitle: string;
   indexSong: string; // 가수
   publishdate: string; // YYYY-MM-DD
-  mv_yn?: string;
-  icongubun?: string; // 실측상 늘 빈 문자열이다. 뱃지는 tj-badges가 채운다.
-  word?: string;
-  com?: string;
-  thumbnailImg?: string;
+  mv_yn?: string | null;
+  icongubun?: string | null; // 실측상 늘 빈 문자열이다. 뱃지는 tj-badges가 채운다.
+  word?: string | null;
+  com?: string | null;
+  /** 이미지가 없는 곡은 null로 온다(2014-01 이후 32,521곡 중 65곡, 2026-12 실측). */
+  thumbnailImg?: string | null;
 }
 
 /** 응답 껍데기. 항목은 하나씩 따로 검증하므로 여기서는 unknown으로 둔다. */
@@ -51,7 +52,12 @@ export type FetchTjNewSongResult =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const isOptionalString = (value: unknown) => value === undefined || typeof value === 'string';
+/**
+ * 선택 필드는 없거나(undefined) null이거나 문자열이다.
+ * TJ는 값이 없을 때 키를 빼지 않고 null을 보낸다. null을 거부하면 곡 자체가 '형식 오류'로 빠진다.
+ */
+const isOptionalString = (value: unknown) =>
+  value === undefined || value === null || typeof value === 'string';
 
 const isValidDate = (value: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -67,7 +73,7 @@ export function isTjNewSongResponse(value: unknown): value is TjNewSongResponse 
   return Array.isArray(value.resultData.items);
 }
 
-/** 곡 한 건의 필수 필드(번호·제목·가수·발매일)와 선택 필드 타입을 확인한다. */
+/** 곡 한 건의 필수 필드(번호·제목·가수·발매일)와 선택 필드 타입을 확인한다. 선택 필드가 비어도 곡은 살린다. */
 export function isTjNewSongItem(value: unknown): value is TjNewSongItem {
   if (!isRecord(value)) return false;
 
