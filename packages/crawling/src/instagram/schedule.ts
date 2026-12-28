@@ -86,3 +86,33 @@ export function resolvePostDate(
   const anchor = env.IG_CYCLE_ANCHOR || DEFAULT_CYCLE_ANCHOR;
   return latestPostingDay(today, anchor, cycleDays);
 }
+
+/**
+ * 인기곡 이미지의 게시 기준일. 매주 수요일에 올린다(2026-12-28 사용자 결정).
+ * 일요일 신곡 게시물과 같은 날 겹치지 않게 주 중간으로 뺐다.
+ */
+export const CHART_CYCLE_ANCHOR = '2026-10-21'; // 수요일
+
+/**
+ * 인기곡 게시일에 보여 줄 순위 기간: 게시일 직전의 일~토 한 주.
+ * 제목을 "N월 N주차"로 쓰려면 기간이 일~토여야 한다. 수요일 게시면 나흘 전 토요일까지다.
+ * 게시일이 토요일이면 그날은 아직 집계 중이라 한 주 전 토요일까지로 잡는다.
+ */
+export function getChartPeriod(postDate: string) {
+  const base = parseISO(postDate);
+  const daysSinceSaturday = (base.getDay() + 1) % 7 || 7;
+  const saturday = addDays(base, -daysSinceSaturday);
+  return {
+    from: format(addDays(saturday, -6), DATE_FORMAT),
+    to: format(saturday, DATE_FORMAT),
+  };
+}
+
+/** 인기곡 이미지 생성과 게시가 같은 게시일을 쓰도록 한 곳에서 정한다. IG_POST_DATE가 없으면 가장 최근 수요일. */
+export function resolveChartPostDate(
+  env: NodeJS.ProcessEnv = process.env,
+  today = getTodayKST(),
+): string {
+  if (env.IG_POST_DATE) return env.IG_POST_DATE;
+  return latestPostingDay(today, CHART_CYCLE_ANCHOR, DEFAULT_CYCLE_DAYS);
+}

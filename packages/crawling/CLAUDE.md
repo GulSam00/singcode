@@ -23,7 +23,8 @@ pnpm song-images-purge # 출처별 곡 이미지 삭제 (SONG_IMAGE_PURGE_SOURCE
 pnpm finalize-artist   # 이달의 아티스트 월간 확정 (지난달 투표 집계 → 순위 저장)
 pnpm trans-jpn         # 일본곡 제목/아티스트 한국어 번역 (TRANS_JPN_DRY_RUN=1로 미리보기)
 pnpm ig-recent-images  # 지난 한 주(일~토) TJ 신곡으로 인스타그램용 TJ·KY 이미지 생성 (IG_POST_DATE로 게시일 지정, 신곡이 없으면 건너뜀)
-pnpm ig-chart-images   # 지난 한 주(일~토) TJ 인기곡 순위로 장르별 1~10위 이미지 한 장씩 생성 (IG_CHART_GENRES, 게시는 미연결)
+pnpm ig-chart-images   # 수요일 게시용: 직전 일~토 TJ 인기곡 순위로 장르별 1~10위 이미지 한 장씩 생성 (IG_CHART_GENRES)
+pnpm ig-chart-publish  # 인기곡 이미지를 Buffer 캐러셀 하나로 게시 (IG_PUBLISH_MODE, ig-publish와 같은 모드)
 pnpm ig-publish        # 만든 이미지를 Buffer로 인스타그램에 게시 (IG_PUBLISH_MODE=preview|draft|queue|now, 기본 preview)
 pnpm test              # vitest 실행
 pnpm lint              # ESLint
@@ -311,32 +312,41 @@ IG_FROM_MANIFEST=out/instagram/2026-10-08/manifest.json pnpm ig-recent-images
 
 환경변수: `IG_POST_DATE`(게시일, 기본은 오늘 KST 기준 가장 최근 일요일 — `resolvePostDate`, 생성과 게시가 같은 값을 쓴다. 월요일에 수동 실행해도 지난 일~토 게시물이 나온다), `IG_ENFORCE_CYCLE`, `IG_CYCLE_DAYS`(기본 7), `IG_CYCLE_ANCHOR`, `IG_EDITIONS`(기본 `TJ,KY`), `IG_OUT_DIR`, `IG_FROM_MANIFEST`. `out/`은 로컬 임시 폴더라서, `publish_instagram.yml`은 이미지·`manifest.json`·`publish.json`을 실행 아티팩트(30일 보관)로 남긴다.
 
-**인스타그램 인기곡 이미지** (`cron/makeInstagramChartImages.ts`, `pnpm ig-chart-images`)
+**인스타그램 인기곡 이미지** (`cron/makeInstagramChartImages.ts` + `cron/publishInstagramChartToBuffer.ts`)
 
 ```
-makeInstagramChartImages.ts
-  └─ resolvePostDate() / getPeriod()   # 신곡 이미지와 같은 게시일·기간(지난 일~토), 제목 "12월 4주차"
+makeInstagramChartImages.ts (pnpm ig-chart-images)
+  └─ resolveChartPostDate() / getChartPeriod()  # 게시일은 수요일, 기간은 그 직전 일~토, 제목 "12월 4주차"
   └─ 장르마다 fetchTjChart(장르, 그 주)  # chart_rankings가 아니라 TJ 차트 API를 그 주 날짜로 직접 부른다
   └─ getSongsByNumTjDB()               # TJ 번호로 songs 조회 → 한국어 표기·금영 번호
   └─ buildChartSongs()                 # instagram/chartPosts.ts — 1~10위, DB 값 우선 (단위 테스트 있음)
   └─ fetchCoverDataUri()               # instagram/chartCover.ts — 차트 응답의 TJ 표지(360px), content-type 확인
   └─ renderChartSlideJpeg()            # instagram/renderChartSlide.ts
-  └─ out/instagram/YYYY-MM-DD/chart-<장르>.jpg + chart-manifest.json
+  └─ out/instagram-chart/YYYY-MM-DD/chart-<장르>.jpg + chart-manifest.json
+publishInstagramChartToBuffer.ts (pnpm ig-chart-publish)
+  └─ buildChartCaption() / buildChartAltText()  # instagram/chartCaption.ts (단위 테스트 있음)
+  └─ publishDrafts()                            # instagram/bufferPublish.ts — 신곡 게시와 같은 Buffer 단계
 ```
+
+- **매주 수요일에 올린다**(2026-12-28 사용자 결정). 일요일 신곡 게시물과 날을 나눴다. 순위는 게시일 직전 일~토라 수요일 게시면 나흘 전 토요일까지다. 기준일 `CHART_CYCLE_ANCHOR`(2026-10-21 수요일).
+- 장르별 이미지 전부를 **캐러셀 하나**로 올린다(장르 순서 = 장 순서). 캡션 첫 줄 `🏆 TJ 노래방 인기곡 | 12월 4주차 (12.20–26)`이 중복 판별 기준이고, 신곡 게시물 첫 줄과 겹치지 않는다.
+- 캡션은 장르별로 순위·`TJ 번호 / KY 번호`를 나열한다. 2,200자를 넘으면 모든 장르에서 같은 수만큼 아래 순위부터 줄인다(4장르 실측 장르당 8곡).
+- 신곡 이미지와 폴더를 나눈다(`out/instagram-chart`). 같은 폴더면 게시 단계가 서로의 매니페스트를 집을 수 있다.
 
 - **`chart_rankings`를 쓰지 않는다.** 그 표는 매달 1일에 지난달 것만 저장해 주간 순위를 줄 수 없다. 차트 API는 시작·종료일을 마음대로 받는다.
 - 한 장 = 장르 하나의 1~10위. 기본 장르는 종합·발라드·JPOP·POP(`IG_CHART_GENRES`로 바꾼다). 종합과 가요는 상위 10곡이 거의 같아(2026-12 실측 완전 일치) 가요를 뺐다.
 - 번호는 TJ·KY를 한 행에 나란히 두고 목록 위에 `TJ` `KY` 열 제목을 단다. 없는 번호는 `-`. 일본곡은 신곡 이미지처럼 한국어 제목 → 원제 → `한국어 가수 · 원어 가수` 순서다.
 - 줄 높이(`ROW_HEIGHT` 101)는 10줄이 꼭 맞는 값이라 집계 기간 소제목을 넣지 않는다(2026-12-28 사용자 요청). 기간은 캡션이 맡을 자리다.
 - **KY 번호는 DB에 빠진 곡이 많다.** 2026-12-20~26 실측: POP 10곡 중 7곡, JPOP 4곡이 `num_ky` 없음(공개 금영 검색에는 있는 곡들). 이미지는 DB 값만 쓴다.
-- 한 장르가 실패해도 나머지는 만들고 exit code 1로 끝난다. Buffer 게시·워크플로는 아직 연결하지 않았다.
+- 한 장르가 실패해도 나머지는 만들고 exit code 1로 끝난다(그러면 워크플로가 게시 단계로 가지 않는다).
 
-**Buffer 게시** (`cron/publishInstagramToBuffer.ts`, `instagram/buffer.ts`, `instagram/caption.ts`)
+**Buffer 게시** (`cron/publishInstagramToBuffer.ts`, `instagram/buffer.ts`, `instagram/bufferPublish.ts`, `instagram/caption.ts`)
 
 ```
 publishInstagramToBuffer.ts (pnpm ig-publish)
   └─ out/instagram/<게시일>/manifest.json 읽기 (없으면 게시할 것 없음, 정상 종료)
   └─ buildCaption() / buildAltText()   # instagram/caption.ts (단위 테스트 있음)
+  └─ publishDrafts()     # instagram/bufferPublish.ts — 아래 단계. 인기곡 게시(ig-chart-publish)도 같은 함수를 쓴다
   └─ listInstagramChannels() → pickChannel()   # 인스타 채널 하나. 여러 개면 BUFFER_CHANNEL_ID
   └─ listRecentPosts()   # 최근 4일 게시물 첫 줄과 비교해 중복이면 건너뜀
   └─ uploadImage()       # uploads.buffer.com (tus 한 번 요청) → 자산 ID
@@ -360,6 +370,7 @@ publishInstagramToBuffer.ts (pnpm ig-publish)
 | `verify_ky_youtube.yml`        | 월 14:37         | 월 23:37         | 60분     | `pnpm ky-verify`                                         |
 | `finalize_artist_of_month.yml` | 매일 15:13       | 매일 00:13       | 20분     | `pnpm finalize-artist` + `pnpm backfill-artist-images`   |
 | `publish_instagram.yml`        | 토 16:37         | 일 01:37         | 20분     | `pnpm ig-recent-images` + `pnpm ig-publish` (TJ판만)     |
+| `publish_instagram_chart.yml`  | 화 15:43         | 수 00:43         | 20분     | `pnpm ig-chart-images` + `pnpm ig-chart-publish`         |
 | `crawl_tj_chart.yml`           | 매달 1일 01:27   | 매달 1일 10:27   | 30분     | `pnpm tj-chart`                                          |
 | `backfill_artists.yml`         | 매달 1일 01:47   | 매달 1일 10:47   | 120분    | `pnpm backfill-artists` (스케줄은 최근 35일치만)         |
 | `crawl_tj_all_number.yml`      | 없음 (수동 전용) | 없음 (수동 전용) | 360분    | `pnpm tj-all-number` (1만 단위 10구간 matrix)            |
@@ -376,5 +387,7 @@ publishInstagramToBuffer.ts (pnpm ig-publish)
 `crawl_tj_all_number.yml`은 **수동 전용**이다(`pnpm tj-all-number`, 1만 단위 10구간 matrix). Actions가 멈췄던 기간의 신곡은 먼저 `crawl_recent_tj.yml`을 `search_ym`(시작 월)으로 수동 실행해 메운다. 월별 신곡 API에 잡히지 않는 오래된 누락은 이 워크플로로 번호를 전수 훑는다. 진행 파일은 러너에만 남아 매 실행이 구간 처음부터 돈다.
 
 `publish_instagram.yml`은 주 1회 돌고, 실제 인스타 게시 시각은 Buffer 게시 시간표(일요일 칸)가 정한다. 예약 실행의 게시 모드는 저장소 변수 `IG_PUBLISH_MODE`(없으면 `draft`)로 정하고, 수동 실행은 `mode` 입력(기본 `preview`)과 `post_date`를 받는다. 금영판은 이슈 `20261027-1001`이 정해질 때까지 `IG_EDITIONS=TJ`로 뺀다.
+
+`publish_instagram_chart.yml`은 같은 Buffer 키·채널을 쓰고, 예약 실행 모드는 따로 저장소 변수 `IG_CHART_PUBLISH_MODE`(없으면 `draft`)로 정한다. 신곡을 queue로 바꿔도 인기곡 첫 게시물은 초안으로 확인하기 위해서다. queue로 돌리려면 Buffer 게시 시간표에 수요일 칸이 있어야 한다(없으면 다음 빈 칸, 예컨대 일요일 칸으로 밀린다).
 
 `finalize_artist_of_month.yml`이 매일 도는 건 의도한 것이다. 확정이 멱등이라 여러 번 돌아도 결과가 같고, 1일 실행이 밀리거나 빠져도 다음 날 실행이 메운다.

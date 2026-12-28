@@ -19,9 +19,11 @@ external:
 ## 완료 조건
 
 - [x] 이미지 생성 스크립트 `pnpm ig-chart-images` (장르 선택 `IG_CHART_GENRES`)
-- [ ] 캡션·Buffer 게시 연결과 워크플로 (게시 요일·게시물 묶음은 사용자와 정한다)
-- [ ] DB에 빠진 금영 번호 채우기 검토 (12/20~26 POP 10곡 중 7곡 `num_ky` 없음)
+- [x] 캡션·Buffer 게시 연결과 워크플로 (`pnpm ig-chart-publish`, `publish_instagram_chart.yml` 수요일 KST 00:43)
+- [ ] 첫 Buffer 초안 확인 후 저장소 변수 `IG_CHART_PUBLISH_MODE=queue`, Buffer 시간표에 수요일 칸 추가 (사용자 작업 대기)
+- [ ] DB에 빠진 금영 번호 채우기 검토 (12/20~26 POP 10곡 중 7곡 `num_ky` 없음, 다른 스레드에서 조사)
 
 ## 로그
 
-- 2026-12-28: 등록. 초안 3차례 피드백 반영 후 생성 스크립트 작성
+- 2026-12-28: 등록. 초안 3차례 피드백 반영 후 생성 스크립트 작성(#383 머지)
+- 2026-12-28: 사용자 결정 "수요일마다 올리기". 직전 일~토 순위를 수요일에 캐러셀 하나(장르별 한 장)로 게시. Buffer 게시 단계를 신곡과 공유(`bufferPublish.ts`)
