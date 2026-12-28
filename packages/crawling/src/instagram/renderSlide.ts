@@ -5,6 +5,7 @@ import satori from 'satori';
 import sharp from 'sharp';
 
 import type { InstaSong, PostKind } from './recentSongPosts';
+import { COVER_SIZE, coverInitial } from './songCover';
 
 const WIDTH = 1080;
 const HEIGHT = 1350;
@@ -30,7 +31,16 @@ const COLOR = {
 export type Edition = 'TJ' | 'KY';
 
 type Style = Record<string, string | number>;
-type Node = { type: string; props: { style?: Style; children?: Node[] | Node | string } };
+type Node = {
+  type: string;
+  props: {
+    style?: Style;
+    children?: Node[] | Node | string;
+    src?: string;
+    width?: number;
+    height?: number;
+  };
+};
 
 const h = (style: Style, children?: Node[] | Node | string): Node => ({
   type: 'div',
@@ -87,18 +97,49 @@ const textWithOriginal = (
   ];
 };
 
+/**
+ * 곡 표지. 표지가 없는 곡은 같은 크기의 잉크 사각형에 제목 첫 글자를 넣어 줄 모양이 흐트러지지 않게 한다.
+ * 이미지는 data URI로 받는다 — satori는 원격 URL을 직접 받지만, 그러면 렌더가 네트워크에 묶이고 WebP는 못 읽는다.
+ */
+const coverBox = (song: InstaSong, cover: string | undefined): Node =>
+  cover
+    ? {
+        type: 'img',
+        props: {
+          src: cover,
+          width: COVER_SIZE,
+          height: COVER_SIZE,
+          style: { width: COVER_SIZE, height: COVER_SIZE, flexShrink: 0, objectFit: 'cover' },
+        },
+      }
+    : h(
+        {
+          width: COVER_SIZE,
+          height: COVER_SIZE,
+          flexShrink: 0,
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: COLOR.ink,
+          color: COLOR.bg,
+          fontSize: 56,
+          fontWeight: 700,
+        },
+        coverInitial(song),
+      );
+
 /** 곡 한 줄. 위아래를 굵은 선으로 구분하는 목록표 모양이고, 상자나 모서리 둥글림은 쓰지 않는다. */
-const songRow = (song: InstaSong, edition: Edition): Node => {
+const songRow = (song: InstaSong, edition: Edition, cover: string | undefined): Node => {
   const number = getNumber(song, edition);
 
   return h(
     {
       alignItems: 'center',
-      gap: 24,
+      gap: 28,
       height: ROW_HEIGHT,
       borderTop: `${RULE}px solid ${COLOR.ink}`,
     },
     [
+      coverBox(song, cover),
       h({ flexDirection: 'column', flex: 1, minWidth: 0 }, [
         // 제목과 가수 각각의 한국어 바로 아래에 원어를 둔다.
         ...textWithOriginal(song.title_ko, song.title, {
@@ -130,6 +171,8 @@ export interface RenderMeta {
   omittedCount: number;
   pageIndex: number;
   pageCount: number;
+  /** 곡 id → 표지 data URI (`loadSongCovers`). 없는 곡은 그래픽 타일로 그린다. */
+  covers?: ReadonlyMap<string, string>;
 }
 
 const buildTree = (songs: InstaSong[], meta: RenderMeta): Node => {
@@ -176,7 +219,7 @@ const buildTree = (songs: InstaSong[], meta: RenderMeta): Node => {
       ),
 
       h({ flexDirection: 'column', flex: 1 }, [
-        ...songs.map(song => songRow(song, meta.edition)),
+        ...songs.map(song => songRow(song, meta.edition, meta.covers?.get(String(song.id)))),
         // 마지막 줄 아래에도 선을 그어 목록이 열린 채 끝나 보이지 않게 한다.
         h({ borderTop: `${RULE}px solid ${COLOR.ink}` }),
       ]),

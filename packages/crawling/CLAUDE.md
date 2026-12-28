@@ -294,6 +294,10 @@ cron/makeInstagramRecentImages.ts (pnpm ig-recent-images)
 - 곡 한 줄의 높이는 곡 수와 상관없이 고정이다(`ROW_HEIGHT`). 일본곡 원어 줄이 들어가는 높이이고 5곡이 한 장에 꼭 맞는다. 값을 바꾸면 한 장 최대 곡 수도 함께 확인한다.
 - 번역된 일본곡은 한국어 제목·가수 아래에 원어 줄을 덧붙인다. 한국어로 바뀐 항목만 원문을 보여준다.
 - 일본곡 판별(`isJapaneseSong`): 제목·아티스트에 가나가 있거나 `title_ko`·`artist_ko`가 채워진 곡. 한자만 있는 곡은 번역 배치가 돈 뒤에 잡힌다.
+- **곡마다 왼쪽에 표지(124px)를 넣는다.** 표지는 `song_images`(Storage `song-images`)에서만 읽는다(`instagram/songCover.ts`). 출처 순서(TJ → Deezer → Apple …)는 그 표를 채우는 배치가 지키고, 게시 단계에서 외부 사이트를 다시 뒤지지 않는다 — 곡 카드와 같은 그림이 나오고, 게시가 외부 API 상태에 묶이지 않는다. 토요일 신곡도 매일 23:17 크롤링이 표지를 붙인 뒤라 일요일 01:37 생성 때 들어 있다.
+  - satori는 WebP를 못 읽어 PNG(248px, 흰 바탕)로 바꿔 data URI로 넣는다. 여러 곡이 같은 파일(TJ 앨범·가수 사진)을 쓰면 한 번만 받는다.
+  - 표지가 없거나 받기·변환에 실패한 곡은 잉크 사각형에 제목 첫 글자(번역된 일본곡은 한국어 제목)를 넣은 타일로 그린다. 실패는 `::warning::`으로 남기고 게시는 계속한다.
+  - 조회는 `songs`에 `song_images(asset_path)`를 임베드한다. 경로는 manifest의 `cover_path`에 남아 재생성 때 같은 표지를 다시 받는다.
 - 디자인은 라임 배경과 잉크(검정) 두 색에 굵은 구분선만 쓴다. 상자·둥근 모서리·알약 라벨·번호별 색 구분은 쓰지 않는다.
 - 폰트는 `pretendard-jp`(한글·가나·한자 모두 포함)를 `node_modules`에서 읽는다. 저장소에 폰트 파일을 넣지 않는다.
 - satori는 `box-sizing`이 content-box처럼 동작해, 루트에 padding을 주면 `boxSizing: 'border-box'`가 없을 때 오른쪽·아래가 잘린다.
