@@ -12,6 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 pnpm ky-youtube        # YouTube 크롤링으로 KY 번호 수집 + AI 검증
 pnpm ky-verify         # 기존 KY 번호의 실제 존재 여부 재검증 (체크포인트 지원)
 pnpm ky-update         # ky-youtube + ky-verify 병렬 실행
+pnpm ky-manana         # TJ 차트에 오른 곡의 빈 금영 번호를 manana 후보 + kysing 확인으로 채움 (기본 미리보기, KY_MANANA_APPLY=true로 저장)
 pnpm recent-tj         # TJ 월별 신곡 API로 최신곡 수집 (RECENT_TJ_SEARCH_YM, RECENT_TJ_DRY_RUN=true)
 pnpm tj-all-number     # TJ 번호 구간 전수 크롤링 (START_NUMBER~END_NUMBER, 누락 신곡 복구용)
 pnpm tj-badges         # TJ 반주 버전 뱃지(MV/MR/LV/60) 수집 (badges가 null인 곡만)
@@ -114,6 +115,27 @@ crawlYoutubeVerify.ts (pnpm ky-verify)
   등이 섞여 있다. YouTube 검색어와 `checkKYNumber`의 AI 비교 양쪽(TJ·금영 값 모두)에 적용하고, `songs`의 DB 값은 바꾸지 않는다.
   이모지 글자와 한글·가나·한자는 남긴다.
 - 처리한 곡이 모두 오류였거나 대상 조회 RPC가 실패하면 exit code 1로 끝난다(Actions 빨간불).
+
+**차트곡 금영 번호 백필** (`pnpm ky-manana`, 수동)
+
+```
+backfillKyByManana.ts
+  └─ fetchTjChart(장르, 기간)          # 기본: 어제까지 28일, 12개 장르 100위 안
+  └─ getSongsByNumTjDB() → num_ky 빈 곡만, 순위 높은 순
+  └─ findKyNumberByManana()           # crawling/kyMananaBackfill.ts
+       └─ manana 금영 제목 검색        # 검색어는 괄호 앞 제목(buildMananaQuery)
+       └─ pickKyCandidates()          # utils/kyMananaCandidates.ts — 규칙 일치 → 제목 같음 → 가수 같음 순, 최대 3개
+       └─ getSongsByNumKyDB()         # 이미 다른 곡이 가진 번호는 건너뜀
+       └─ checkKYNumber()             # ky-youtube와 같은 kysing 확인 + 규칙/AI 판정. 처음 match인 번호 채택
+  └─ out/ky-manana/<기간>.tsv          # 결과·후보별 확인 기록
+```
+
+- 왜 따로 있나: ky-youtube는 YouTube 채널 검색의 **첫 영상**만 본다. 유명한 옛 곡은 다른 가수 버전이 먼저 나와
+  (Creep → 로이킴, Let It Go → 효린) 실패로 남고, 실패곡은 생성 90일 이내만 재시도라 다시 돌지 않는다.
+- manana는 비공식이라 **후보 출처일 뿐**이다. 예전 `findKYByOpen`처럼 manana 결과를 바로 저장하지 않는다.
+- `OPENAI_API_KEY`가 없으면 규칙으로 확정되지 않는 후보는 오류로 남고 저장하지 않는다.
+- kysing.kr 첫 요청은 쿠키 검사 페이지(HTTP 403)가 잡혀 `fetchKySong`이 오류면 한 번 더 연다(ky-youtube·ky-verify도 같은 함수).
+- 환경변수: `KY_MANANA_APPLY`, `KY_MANANA_FROM`/`KY_MANANA_TO`, `KY_MANANA_GENRES`, `KY_MANANA_TOP`(100), `KY_MANANA_LIMIT`(300), `KY_MANANA_OUT_DIR`.
 
 **곡 일치 판정** (이슈 `20261217-2353` 2단계)
 

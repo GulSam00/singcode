@@ -278,3 +278,18 @@ export async function getSongsByNumTjDB(numTjs: readonly string[]): Promise<Char
   if (error) throw error;
   return (data ?? []) as ChartDbSong[];
 }
+
+/** 이 금영 번호들을 이미 가진 곡. 번호 중복(songs_num_ky_key) 저장 실패를 미리 피하고, 어느 곡이 가졌는지 보여 주려고 쓴다. */
+export async function getSongsByNumKyDB(
+  numKys: readonly string[],
+): Promise<Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_tj' | 'num_ky'>[]> {
+  if (numKys.length === 0) return [];
+
+  const { data, error } = await getClient()
+    .from('songs')
+    .select('id, title, artist, num_tj, num_ky')
+    .in('num_ky', [...numKys]);
+
+  if (error) throw error;
+  return (data ?? []) as Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_tj' | 'num_ky'>[];
+}
