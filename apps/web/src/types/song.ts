@@ -44,6 +44,9 @@ export interface Song {
   // 값: 'MV' | 'MR' | 'LV' | '60' (packages/crawling 과 의도적으로 중복 정의)
   badges?: string[] | null;
 
+  // 앨범 표지(없으면 가수 사진) 공개 URL. API 라우트가 song_images에서 만들어 준다. null이면 이미지 없음.
+  image_url?: string | null;
+
   release?: string;
   created_at?: string;
 }

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import createClient from '@/lib/supabase/server';
 import { ApiResponse } from '@/types/apiRoute';
-import { ToSingSong } from '@/types/song';
+import { Song, ToSingSong } from '@/types/song';
+import { SONG_IMAGE_SELECT, SongImageEmbed, withSongImageUrl } from '@/utils/songImage';
 
 export async function GET(request: NextRequest): Promise<NextResponse<ApiResponse<ToSingSong[]>>> {
   try {
@@ -17,8 +18,9 @@ export async function GET(request: NextRequest): Promise<NextResponse<ApiRespons
 
     const { data, error } = await supabase
       .from('songs')
-      .select('*', { count: 'exact' })
-      .in('id', ids);
+      .select(`*, ${SONG_IMAGE_SELECT}`, { count: 'exact' })
+      .in('id', ids)
+      .returns<(Song & { song_images?: SongImageEmbed })[]>();
 
     if (error) {
       return NextResponse.json(
@@ -31,7 +33,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<ApiRespons
     }
 
     const toSingSongs = data.map((song, index) => ({
-      songs: song,
+      songs: withSongImageUrl(song),
       order_weight: index,
     }));
 
