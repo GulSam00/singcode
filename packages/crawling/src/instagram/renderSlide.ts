@@ -5,6 +5,7 @@ import satori from 'satori';
 import sharp from 'sharp';
 
 import type { InstaSong, PostKind } from './recentSongPosts';
+import { COVER_SIZE, coverInitial } from './songCover';
 
 const WIDTH = 1080;
 const HEIGHT = 1350;
@@ -18,6 +19,8 @@ const PADDING_X = 72;
 const ROW_HEIGHT = 190;
 const RULE = 3;
 const NUMBER_COL_WIDTH = 300;
+/** 5자리 번호(64px)가 들어가는 폭. 이니셜까지 합쳐 NUMBER_COL_WIDTH 안에 든다. */
+const NUMBER_WIDTH = 200;
 
 // 색은 라임 배경과 잉크(검정) 둘뿐이다.
 const COLOR = {
@@ -30,7 +33,16 @@ const COLOR = {
 export type Edition = 'TJ' | 'KY';
 
 type Style = Record<string, string | number>;
-type Node = { type: string; props: { style?: Style; children?: Node[] | Node | string } };
+type Node = {
+  type: string;
+  props: {
+    style?: Style;
+    children?: Node[] | Node | string;
+    src?: string;
+    width?: number;
+    height?: number;
+  };
+};
 
 const h = (style: Style, children?: Node[] | Node | string): Node => ({
   type: 'div',
@@ -65,8 +77,30 @@ const ellipsis: Style = {
   textOverflow: 'ellipsis',
 };
 
-const getNumber = (song: InstaSong, edition: Edition) =>
-  edition === 'TJ' ? song.num_tj : song.num_ky;
+/** 번호가 없는 곡(신곡은 대개 금영 번호가 아직 없다)은 빈칸 대신 "-"로 둔다. */
+const formatNumber = (value: InstaSong['num_tj']): string => {
+  const text = value == null ? '' : String(value).trim();
+  return text || '-';
+};
+
+/**
+ * 번호 한 줄: 작은 이니셜(TJ·KY) + 큰 번호. 두 줄을 위아래로 쌓아 노래방 기계 종류와 상관없이 한 장으로 찾게 한다.
+ * 이니셜 칸 폭을 고정해 번호의 오른쪽 끝과 이니셜의 왼쪽 끝이 줄마다 맞는다.
+ */
+const numberLine = (label: string, value: InstaSong['num_tj']): Node =>
+  h({ alignItems: 'center', justifyContent: 'flex-end', gap: 14 }, [
+    h({ fontSize: 26, fontWeight: 700, color: COLOR.sub, letterSpacing: 1 }, label),
+    h(
+      {
+        width: NUMBER_WIDTH,
+        justifyContent: 'flex-end',
+        fontSize: 64,
+        fontWeight: 700,
+        lineHeight: 1.05,
+      },
+      formatNumber(value),
+    ),
+  ]);
 
 /**
  * 한국어 표기 한 줄과, 그 바로 아래의 원어 한 줄. 한국어로 바뀐 항목만 원문을 밑에 붙여서
@@ -87,18 +121,47 @@ const textWithOriginal = (
   ];
 };
 
-/** 곡 한 줄. 위아래를 굵은 선으로 구분하는 목록표 모양이고, 상자나 모서리 둥글림은 쓰지 않는다. */
-const songRow = (song: InstaSong, edition: Edition): Node => {
-  const number = getNumber(song, edition);
+/**
+ * 곡 표지. 표지가 없는 곡은 같은 크기의 잉크 사각형에 제목 첫 글자를 넣어 줄 모양이 흐트러지지 않게 한다.
+ * 이미지는 data URI로 받는다 — satori는 원격 URL을 직접 받지만, 그러면 렌더가 네트워크에 묶이고 WebP는 못 읽는다.
+ */
+const coverBox = (song: InstaSong, cover: string | undefined): Node =>
+  cover
+    ? {
+        type: 'img',
+        props: {
+          src: cover,
+          width: COVER_SIZE,
+          height: COVER_SIZE,
+          style: { width: COVER_SIZE, height: COVER_SIZE, flexShrink: 0, objectFit: 'cover' },
+        },
+      }
+    : h(
+        {
+          width: COVER_SIZE,
+          height: COVER_SIZE,
+          flexShrink: 0,
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: COLOR.ink,
+          color: COLOR.bg,
+          fontSize: 56,
+          fontWeight: 700,
+        },
+        coverInitial(song),
+      );
 
-  return h(
+/** 곡 한 줄. 위아래를 굵은 선으로 구분하는 목록표 모양이고, 상자나 모서리 둥글림은 쓰지 않는다. */
+const songRow = (song: InstaSong, cover: string | undefined): Node =>
+  h(
     {
       alignItems: 'center',
-      gap: 24,
+      gap: 28,
       height: ROW_HEIGHT,
       borderTop: `${RULE}px solid ${COLOR.ink}`,
     },
     [
+      coverBox(song, cover),
       h({ flexDirection: 'column', flex: 1, minWidth: 0 }, [
         // 제목과 가수 각각의 한국어 바로 아래에 원어를 둔다.
         ...textWithOriginal(song.title_ko, song.title, {
@@ -112,13 +175,13 @@ const songRow = (song: InstaSong, edition: Edition): Node => {
           marginTop: 4,
         }),
       ]),
-      h(
-        { width: NUMBER_COL_WIDTH, flexShrink: 0, justifyContent: 'flex-end' },
-        h({ fontSize: 88, fontWeight: 700, lineHeight: 1 }, String(number ?? '–')),
-      ),
+      // TJ 번호를 위, 금영 번호를 아래에 둔다. 어느 판(TJ·KY)이든 두 번호를 함께 보여준다.
+      h({ width: NUMBER_COL_WIDTH, flexShrink: 0, flexDirection: 'column', gap: 6 }, [
+        numberLine('TJ', song.num_tj),
+        numberLine('KY', song.num_ky),
+      ]),
     ],
   );
-};
 
 export interface RenderMeta {
   edition: Edition;
@@ -130,6 +193,8 @@ export interface RenderMeta {
   omittedCount: number;
   pageIndex: number;
   pageCount: number;
+  /** 곡 id → 표지 data URI (`loadSongCovers`). 없는 곡은 그래픽 타일로 그린다. */
+  covers?: ReadonlyMap<string, string>;
 }
 
 const buildTree = (songs: InstaSong[], meta: RenderMeta): Node => {
@@ -156,27 +221,21 @@ const buildTree = (songs: InstaSong[], meta: RenderMeta): Node => {
         h({ fontSize: 26, color: COLOR.sub }, '노래방 번호 검색 · J-POP 한글 검색'),
       ]),
 
-      // 기간을 크게 내세우고, 어느 번호(TJ·KY)인지 옆에 이니셜로 밝힌다.
+      // 기간을 크게 내세운다. 곡 행마다 TJ·KY 번호가 이니셜과 함께 나오므로 판 표시 뱃지는 두지 않는다.
       h(
-        { alignItems: 'center', justifyContent: 'space-between', marginTop: 36, marginBottom: 36 },
-        [
-          h(
-            {
-              fontSize: meta.periodLabel.length > 7 ? 104 : 116,
-              fontWeight: 700,
-              lineHeight: 1,
-              letterSpacing: -3,
-            },
-            meta.periodLabel,
-          ),
-          h({ padding: '2px 20px', background: COLOR.ink }, [
-            h({ fontSize: 64, fontWeight: 700, color: COLOR.bg, letterSpacing: 2 }, meta.edition),
-          ]),
-        ],
+        {
+          marginTop: 36,
+          marginBottom: 36,
+          fontSize: meta.periodLabel.length > 7 ? 104 : 116,
+          fontWeight: 700,
+          lineHeight: 1,
+          letterSpacing: -3,
+        },
+        meta.periodLabel,
       ),
 
       h({ flexDirection: 'column', flex: 1 }, [
-        ...songs.map(song => songRow(song, meta.edition)),
+        ...songs.map(song => songRow(song, meta.covers?.get(String(song.id)))),
         // 마지막 줄 아래에도 선을 그어 목록이 열린 채 끝나 보이지 않게 한다.
         h({ borderTop: `${RULE}px solid ${COLOR.ink}` }),
       ]),

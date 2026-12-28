@@ -6,6 +6,8 @@ export interface InstaSong {
   artist_ko?: string | null;
   num_tj?: number | string | null;
   num_ky?: number | string | null;
+  /** 표지 파일의 Storage 경로(song_images.asset_path). 없으면 그래픽 타일로 그린다. */
+  cover_path?: string | null;
 }
 
 /** 일본곡(jpop)과 그 외(general)는 서로 다른 게시물로 나눠 만든다. */
