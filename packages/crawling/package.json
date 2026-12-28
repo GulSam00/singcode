@@ -21,6 +21,7 @@
     "song-images-purge": "tsx src/cron/purgeSongImages.ts",
     "finalize-artist": "tsx src/cron/finalizeArtistOfMonth.ts",
     "ig-recent-images": "tsx src/cron/makeInstagramRecentImages.ts",
+    "ig-chart-images": "tsx src/cron/makeInstagramChartImages.ts",
     "ig-publish": "tsx src/cron/publishInstagramToBuffer.ts",
     "lint": "eslint .",
     "test": "vitest run",

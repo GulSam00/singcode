@@ -23,6 +23,7 @@ pnpm song-images-purge # 출처별 곡 이미지 삭제 (SONG_IMAGE_PURGE_SOURCE
 pnpm finalize-artist   # 이달의 아티스트 월간 확정 (지난달 투표 집계 → 순위 저장)
 pnpm trans-jpn         # 일본곡 제목/아티스트 한국어 번역 (TRANS_JPN_DRY_RUN=1로 미리보기)
 pnpm ig-recent-images  # 지난 한 주(일~토) TJ 신곡으로 인스타그램용 TJ·KY 이미지 생성 (IG_POST_DATE로 게시일 지정, 신곡이 없으면 건너뜀)
+pnpm ig-chart-images   # 지난 한 주(일~토) TJ 인기곡 순위로 장르별 1~10위 이미지 한 장씩 생성 (IG_CHART_GENRES, 게시는 미연결)
 pnpm ig-publish        # 만든 이미지를 Buffer로 인스타그램에 게시 (IG_PUBLISH_MODE=preview|draft|queue|now, 기본 preview)
 pnpm test              # vitest 실행
 pnpm lint              # ESLint
@@ -305,6 +306,26 @@ IG_FROM_MANIFEST=out/instagram/2026-10-08/manifest.json pnpm ig-recent-images
 ```
 
 환경변수: `IG_POST_DATE`(게시일, 기본은 오늘 KST 기준 가장 최근 일요일 — `resolvePostDate`, 생성과 게시가 같은 값을 쓴다. 월요일에 수동 실행해도 지난 일~토 게시물이 나온다), `IG_ENFORCE_CYCLE`, `IG_CYCLE_DAYS`(기본 7), `IG_CYCLE_ANCHOR`, `IG_EDITIONS`(기본 `TJ,KY`), `IG_OUT_DIR`, `IG_FROM_MANIFEST`. `out/`은 로컬 임시 폴더라서, `publish_instagram.yml`은 이미지·`manifest.json`·`publish.json`을 실행 아티팩트(30일 보관)로 남긴다.
+
+**인스타그램 인기곡 이미지** (`cron/makeInstagramChartImages.ts`, `pnpm ig-chart-images`)
+
+```
+makeInstagramChartImages.ts
+  └─ resolvePostDate() / getPeriod()   # 신곡 이미지와 같은 게시일·기간(지난 일~토), 제목 "12월 4주차"
+  └─ 장르마다 fetchTjChart(장르, 그 주)  # chart_rankings가 아니라 TJ 차트 API를 그 주 날짜로 직접 부른다
+  └─ getSongsByNumTjDB()               # TJ 번호로 songs 조회 → 한국어 표기·금영 번호
+  └─ buildChartSongs()                 # instagram/chartPosts.ts — 1~10위, DB 값 우선 (단위 테스트 있음)
+  └─ fetchCoverDataUri()               # instagram/chartCover.ts — 차트 응답의 TJ 표지(360px), content-type 확인
+  └─ renderChartSlideJpeg()            # instagram/renderChartSlide.ts
+  └─ out/instagram/YYYY-MM-DD/chart-<장르>.jpg + chart-manifest.json
+```
+
+- **`chart_rankings`를 쓰지 않는다.** 그 표는 매달 1일에 지난달 것만 저장해 주간 순위를 줄 수 없다. 차트 API는 시작·종료일을 마음대로 받는다.
+- 한 장 = 장르 하나의 1~10위. 기본 장르는 종합·발라드·JPOP·POP(`IG_CHART_GENRES`로 바꾼다). 종합과 가요는 상위 10곡이 거의 같아(2026-12 실측 완전 일치) 가요를 뺐다.
+- 번호는 TJ·KY를 한 행에 나란히 두고 목록 위에 `TJ` `KY` 열 제목을 단다. 없는 번호는 `-`. 일본곡은 신곡 이미지처럼 한국어 제목 → 원제 → `한국어 가수 · 원어 가수` 순서다.
+- 줄 높이(`ROW_HEIGHT` 101)는 10줄이 꼭 맞는 값이라 집계 기간 소제목을 넣지 않는다(2026-12-28 사용자 요청). 기간은 캡션이 맡을 자리다.
+- **KY 번호는 DB에 빠진 곡이 많다.** 2026-12-20~26 실측: POP 10곡 중 7곡, JPOP 4곡이 `num_ky` 없음(공개 금영 검색에는 있는 곡들). 이미지는 DB 값만 쓴다.
+- 한 장르가 실패해도 나머지는 만들고 exit code 1로 끝난다. Buffer 게시·워크플로는 아직 연결하지 않았다.
 
 **Buffer 게시** (`cron/publishInstagramToBuffer.ts`, `instagram/buffer.ts`, `instagram/caption.ts`)
 

@@ -20,7 +20,7 @@ const RULE = 3;
 const NUMBER_COL_WIDTH = 300;
 
 // 색은 라임 배경과 잉크(검정) 둘뿐이다.
-const COLOR = {
+export const COLOR = {
   bg: '#C8F23A',
   ink: '#0E0E12',
   sub: '#3A4A10',
@@ -37,7 +37,7 @@ const h = (style: Style, children?: Node[] | Node | string): Node => ({
   props: { style: { display: 'flex', ...style }, children },
 });
 
-const loadFonts = () => {
+export const loadFonts = () => {
   // 한글과 가나·한자를 모두 담은 Pretendard JP 하나로 일본곡 원제까지 깨지지 않게 그린다.
   const require = createRequire(import.meta.url);
   const dir = join(require.resolve('pretendard-jp/package.json'), '..', 'dist', 'public', 'static');
