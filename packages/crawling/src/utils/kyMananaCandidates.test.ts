@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildMananaQuery, parseMananaResponse, pickKyCandidates } from './kyMananaCandidates';
+import {
+  buildMananaQuery,
+  featCreditsDiffer,
+  parseMananaResponse,
+  pickKyCandidates,
+} from './kyMananaCandidates';
 
 describe('buildMananaQuery', () => {
   it('괄호부터 뒤(OST·드라마 표기)를 자른다', () => {
     expect(buildMananaQuery('Let It Go(Frozen(겨울왕국) OST)')).toBe('Let It Go');
     expect(buildMananaQuery("Lemon(ドラマ'アンナチュラル' OST)")).toBe('Lemon');
+  });
+
+  it("'/'는 공백으로 바꾼다", () => {
+    expect(buildMananaQuery('W / X / Y')).toBe('W X Y');
   });
 
   it('보이지 않는 문자를 지운다', () => {
@@ -81,5 +90,58 @@ describe('parseMananaResponse', () => {
       status: 'found',
       songs: [{ no: '8270', title: 'Creep', singer: 'Radiohead' }],
     });
+  });
+});
+
+describe('featCreditsDiffer', () => {
+  it('금영 쪽에 참여 가수가 더 있으면(리믹스) 다르다', () => {
+    expect(
+      featCreditsDiffer(
+        { title: 'Despacito', artist: 'Luis Fonsi(Feat.Daddy Yankee)' },
+        { title: 'Despacito(Feat.Daddy Yankee,Justin Bieber)', artist: 'Luis Fonsi' },
+      ),
+    ).toBe(true);
+  });
+
+  it('금영 쪽에 참여 가수가 없으면(솔로판) 다르다', () => {
+    expect(
+      featCreditsDiffer(
+        { title: 'Lay Me Down', artist: 'Sam Smith(Feat.John Legend)' },
+        { title: 'Lay Me Down', artist: 'Sam Smith' },
+      ),
+    ).toBe(true);
+  });
+
+  it('제목 칸 ↔ 가수 칸, 구분자·대소문자·띄어쓰기 차이는 같다', () => {
+    expect(
+      featCreditsDiffer(
+        { title: 'PPPP', artist: 'TAK(Feat.初音ミク,重音テト)' },
+        { title: 'PPPP', artist: 'TAK feat.初音ミク、重音テト' },
+      ),
+    ).toBe(false);
+    expect(
+      featCreditsDiffer(
+        { title: '꿈속에 너', artist: '에이치코드(Feat.전상근)' },
+        { title: '꿈속에 너 (Feat. 전상근)', artist: '에이치코드' },
+      ),
+    ).toBe(false);
+  });
+
+  it('잘린 이름은 앞부분이 맞으면 같다', () => {
+    expect(
+      featCreditsDiffer(
+        { title: 'See You Again', artist: 'Wiz Khalifa(Feat.Charlie Puth)' },
+        { title: 'See You Again(Feat.Ch..)', artist: 'Wiz Khalifa' },
+      ),
+    ).toBe(false);
+  });
+
+  it('양쪽 모두 feat가 없으면 다르지 않다', () => {
+    expect(
+      featCreditsDiffer(
+        { title: 'Creep', artist: 'Radiohead' },
+        { title: 'Creep', artist: 'Radiohead' },
+      ),
+    ).toBe(false);
   });
 });

@@ -6,6 +6,7 @@ import {
   type KyCandidate,
   type MananaSearchResult,
   buildMananaQuery,
+  featCreditsDiffer,
   parseMananaResponse,
   pickKyCandidates,
 } from '@/utils/kyMananaCandidates';
@@ -21,7 +22,8 @@ import { checkKYNumber } from './isValidKYExistNumber';
  *   2. pickKyCandidates로 확인할 후보를 최대 3개 고름(규칙 일치 → 제목 같음 → 가수 같음 순)
  *   3. 그 번호를 이미 다른 곡이 가졌으면 건너뜀(저장하면 23505)
  *   4. checkKYNumber: kysing.kr에서 번호를 열어 TJ 곡과 같은지 규칙/AI로 판정 — ky-youtube와 같은 기준
- *   5. 처음으로 match가 나온 번호를 고른다
+ *   5. 일치여도 feat. 참여 가수가 다르면 다른 반주 버전이라 뺀다(featCreditsDiffer)
+ *   6. 처음으로 남은 match 번호를 고른다
  *
  * manana는 비공식 서비스라 근거로 쓰지 않는다. 금영 공식 사이트(kysing.kr) 확인을 통과한 번호만 저장 후보가 된다.
  */
@@ -47,6 +49,8 @@ export interface KyNumberOwner {
 export type KyCandidateCheck =
   | { candidate: KyCandidate; status: 'owned'; owner: KyNumberOwner }
   | { candidate: KyCandidate; status: 'planned_elsewhere'; targetId: string }
+  /** kysing 판정은 일치지만 feat. 참여 가수가 달라 다른 반주 버전으로 보고 뺐다 */
+  | { candidate: KyCandidate; status: 'feat_mismatch'; kyTitle: string; kyArtist: string }
   | { candidate: KyCandidate; check: KyNumberCheckResult; status: KyNumberCheckResult['status'] };
 
 export type KyBackfillOutcome =
@@ -118,6 +122,18 @@ export const findKyNumberByManana = async (
       target.artist,
       deps.judge,
     );
+    if (
+      check.status === 'match' &&
+      featCreditsDiffer(target, { title: check.foundTitle, artist: check.foundArtist })
+    ) {
+      checks.push({
+        candidate,
+        status: 'feat_mismatch',
+        kyTitle: check.foundTitle,
+        kyArtist: check.foundArtist,
+      });
+      continue;
+    }
     checks.push({ candidate, check, status: check.status });
 
     if (check.status === 'match') {
@@ -147,6 +163,8 @@ export const describeChecks = (checks: readonly KyCandidateCheck[]): string =>
           return `${label} 이미 다른 곡: ${entry.owner.title} / ${entry.owner.artist}`;
         case 'planned_elsewhere':
           return `${label} 이번 실행에서 다른 행에 배정`;
+        case 'feat_mismatch':
+          return `${label} feat. 가수가 달라 제외: ${entry.kyTitle} / ${entry.kyArtist}`;
         case 'match':
           return `${label} 일치`;
         case 'mismatch':

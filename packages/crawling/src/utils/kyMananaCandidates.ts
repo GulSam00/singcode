@@ -32,9 +32,61 @@ export const MAX_CANDIDATES = 3;
  * 괄호로 시작하는 제목처럼 자르고 나면 빈 문자열이면 원래 제목을 쓴다.
  */
 export const buildMananaQuery = (title: string): string => {
-  const clean = normalizeInvisible(title).trim();
+  // manana는 검색어를 URL 경로에 넣는다. '/'가 있으면(%2F로 바꿔도) 경로가 깨져 오류가 나서 공백으로 바꾼다("W / X / Y").
+  const clean = normalizeInvisible(title).replace(/\//g, ' ').replace(/\s+/g, ' ').trim();
   const head = clean.split(/[([{]/)[0]?.trim() ?? '';
   return head.length > 0 ? head : clean;
+};
+
+// "Feat.X", "(Feat. X,Y)", "ft. X", "featuring X". 괄호가 없으면 끝까지가 참여 가수다.
+const FEAT_PATTERN = /(?:^|[\s(])(?:feat\.?|ft\.|featuring)\s*([^)]*)/gi;
+// 길면 manana·kysing이 "Charlie Pu.."처럼 잘라 보낸다
+const TRUNCATED = /(?:\.\.|…)$/;
+
+const normalizeCredit = (name: string): string =>
+  name
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}.]/gu, '');
+
+/** 제목·가수 칸 어디에 있든 feat. 참여 가수를 모은다. 정규화한 이름 목록 */
+export const extractFeatCredits = (title: string, artist: string): string[] => {
+  const credits: string[] = [];
+  for (const text of [title, artist]) {
+    for (const match of normalizeInvisible(text).matchAll(FEAT_PATTERN)) {
+      for (const name of (match[1] ?? '').split(/[,、&・]|\s+and\s+/i)) {
+        const normalized = normalizeCredit(name);
+        if (normalized.length > 0) credits.push(normalized);
+      }
+    }
+  }
+  return credits;
+};
+
+const sameCredit = (a: string, b: string): boolean => {
+  if (a === b) return true;
+  // 잘린 이름은 앞부분이 맞으면 같은 사람으로 본다
+  const prefixOf = (cut: string, full: string) =>
+    TRUNCATED.test(cut) && full.startsWith(cut.replace(TRUNCATED, ''));
+  return prefixOf(a, b) || prefixOf(b, a);
+};
+
+/**
+ * TJ와 금영의 feat. 참여 가수가 다른가. 다르면 같은 곡의 다른 반주 버전일 가능성이 높다.
+ *   TJ "Despacito - Luis Fonsi(Feat.Daddy Yankee)" ↔ KY "Despacito(Feat.Daddy Yankee,Justin Bieber)" (리믹스)
+ *   TJ "Lay Me Down - Sam Smith(Feat.John Legend)" ↔ KY "Lay Me Down - Sam Smith" (솔로판)
+ * 규칙 판정(precheckSongMatch)은 feat 꼬리를 지우고 비교해 이 차이를 못 본다. 그 판정은 ky-youtube·ky-verify와 함께 쓰므로
+ * 여기서 백필 저장만 막는다. 한쪽 칸에만 적힌 경우(제목 칸 ↔ 가수 칸)는 같은 것으로 본다.
+ */
+export const featCreditsDiffer = (
+  tj: { title: string; artist: string },
+  ky: { title: string; artist: string },
+): boolean => {
+  const tjCredits = extractFeatCredits(tj.title, tj.artist);
+  const kyCredits = extractFeatCredits(ky.title, ky.artist);
+  const covered = (from: string[], to: string[]) =>
+    from.every(name => to.some(other => sameCredit(name, other)));
+  return !covered(tjCredits, kyCredits) || !covered(kyCredits, tjCredits);
 };
 
 const priority = (c: KyCandidate): number => {

@@ -126,14 +126,18 @@ backfillKyByManana.ts
        └─ manana 금영 제목 검색        # 검색어는 괄호 앞 제목(buildMananaQuery)
        └─ pickKyCandidates()          # utils/kyMananaCandidates.ts — 규칙 일치 → 제목 같음 → 가수 같음 순, 최대 3개
        └─ getSongsByNumKyDB()         # 이미 다른 곡이 가진 번호는 건너뜀
-       └─ checkKYNumber()             # ky-youtube와 같은 kysing 확인 + 규칙/AI 판정. 처음 match인 번호 채택
+       └─ checkKYNumber()             # ky-youtube와 같은 kysing 확인 + 규칙/AI 판정
+       └─ featCreditsDiffer()         # 일치여도 feat. 참여 가수가 다르면 다른 반주 버전이라 제외. 처음 남은 match 채택
   └─ out/ky-manana/<기간>.tsv          # 결과·후보별 확인 기록
 ```
 
 - 왜 따로 있나: ky-youtube는 YouTube 채널 검색의 **첫 영상**만 본다. 유명한 옛 곡은 다른 가수 버전이 먼저 나와
   (Creep → 로이킴, Let It Go → 효린) 실패로 남고, 실패곡은 생성 90일 이내만 재시도라 다시 돌지 않는다.
 - manana는 비공식이라 **후보 출처일 뿐**이다. 예전 `findKYByOpen`처럼 manana 결과를 바로 저장하지 않는다.
+- **feat. 참여 가수가 다르면 저장하지 않는다.** 규칙 판정은 feat 꼬리를 지우고 비교해 리믹스·솔로판을 같은 곡으로 본다
+  (Despacito ↔ "Feat.Daddy Yankee,Justin Bieber", Lay Me Down ↔ John Legend 빠진 판). 규칙 판정은 ky-youtube·ky-verify와 함께 쓰므로 백필에서만 막는다.
 - `OPENAI_API_KEY`가 없으면 규칙으로 확정되지 않는 후보는 오류로 남고 저장하지 않는다.
+- 실행은 Actions `ky_manana_backfill.yml`(수동, 기본 미리보기, 결과 TSV는 아티팩트 30일). 미리보기를 보고 `apply`를 켜 다시 돌린다.
 - kysing.kr 첫 요청은 쿠키 검사 페이지(HTTP 403)가 잡혀 `fetchKySong`이 오류면 한 번 더 연다(ky-youtube·ky-verify도 같은 함수).
 - 환경변수: `KY_MANANA_APPLY`, `KY_MANANA_FROM`/`KY_MANANA_TO`, `KY_MANANA_GENRES`, `KY_MANANA_TOP`(100), `KY_MANANA_LIMIT`(300), `KY_MANANA_OUT_DIR`.
 
@@ -401,12 +405,13 @@ publishInstagramToBuffer.ts (pnpm ig-publish)
 | `backfill_artists.yml`         | 매달 1일 01:47   | 매달 1일 10:47   | 120분    | `pnpm backfill-artists` (스케줄은 최근 35일치만)         |
 | `crawl_tj_all_number.yml`      | 없음 (수동 전용) | 없음 (수동 전용) | 360분    | `pnpm tj-all-number` (1만 단위 10구간 matrix)            |
 | `song_images.yml`              | 없음 (수동 전용) | 없음 (수동 전용) | 90분     | `pnpm song-images` (기본 드라이런, `apply` 체크 시 저장) |
+| `ky_manana_backfill.yml`       | 없음 (수동 전용) | 없음 (수동 전용) | 150분    | `pnpm ky-manana` (기본 미리보기, `apply` 체크 시 저장)   |
 
 모든 워크플로우는 `workflow_dispatch`(수동)로도 실행할 수 있다.
 
 - **예약 시각은 정각을 피한다.** 정각 예약은 GitHub 쪽 혼잡으로 몇 시간씩 늦게 시작하는 일이 잦다(2026-12 실측 4~8시간). 새 워크플로도 17·23·37·43분처럼 겹치지 않는 분을 고른다.
 - **공통 설정은 composite action `.github/actions/setup-crawling`이다.** 체크아웃 다음에 이 액션 하나로 pnpm·Node 22(pnpm 캐시)·의존성 설치·`.env` 작성을 한다. 설치는 `pnpm install --frozen-lockfile --filter '@repo/crawling...'`라 crawling과 `@repo/constants`만 받는다(Next.js 등 웹앱 의존성 제외). 비밀값은 `with:` 입력으로 넘긴다.
-- **Puppeteer Chrome은 `puppeteer: "true"`인 워크플로만 받는다** — 지금은 `update_ky_youtube`·`verify_ky_youtube`뿐이다(`crawlYoutube*.ts` → `crawling/isValidKYExistNumber.ts`). 나머지는 `PUPPETEER_SKIP_DOWNLOAD=true`로 건너뛴다. 새 스크립트가 Puppeteer를 쓰면 그 워크플로에서 입력을 켠다.
+- **Puppeteer Chrome은 `puppeteer: "true"`인 워크플로만 받는다** — 지금은 `update_ky_youtube`·`verify_ky_youtube`·`ky_manana_backfill`뿐이다(`crawlYoutube*.ts`·`backfillKyByManana.ts` → `crawling/isValidKYExistNumber.ts`). 나머지는 `PUPPETEER_SKIP_DOWNLOAD=true`로 건너뛴다. 새 스크립트가 Puppeteer를 쓰면 그 워크플로에서 입력을 켠다.
 - pnpm 버전은 루트 `packageManager`(9.0.0)가 아니라 pnpm 9 최신판이다. 9.0.0은 lockfile이 최신이면 `--filter`를 무시하고 전체를 설치한다. 자세한 이유는 액션 파일 주석에 있다.
 - 모든 워크플로는 `permissions: contents: read`(push하지 않는다), `concurrency: ${{ github.workflow }}`(겹치면 대기, 취소 안 함), `timeout-minutes`를 둔다.
 

@@ -1,0 +1,80 @@
+name: KY number backfill (manana, chart songs)
+
+# TJ 인기곡 차트에 오른 곡 중 금영 번호가 빈 곡을 manana 후보 + kysing.kr 확인으로 채운다 (pnpm ky-manana).
+# 수동 전용이다. 기본은 미리보기(DB에 쓰지 않음)이고, 결과 TSV를 실행 아티팩트로 남긴다.
+# 실제 저장은 미리보기 결과를 확인한 뒤 apply를 켜서 다시 실행한다.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "체크하면 songs.num_ky에 실제로 저장한다. 비우면 미리보기(TSV만 남김)"
+        type: boolean
+        required: false
+        default: false
+      from:
+        description: "차트 기간 시작 YYYY-MM-DD (비우면 어제까지 28일)"
+        required: false
+        default: ""
+      to:
+        description: "차트 기간 끝 YYYY-MM-DD (비우면 어제)"
+        required: false
+        default: ""
+      genres:
+        description: "장르(StrType 값, 쉼표 구분). 비우면 12개 전체. 예: all,ballad,jpop,pop"
+        required: false
+        default: ""
+      top:
+        description: "장르마다 몇 위까지 볼지"
+        required: false
+        default: "100"
+      limit:
+        description: "한 번에 확인할 최대 곡 수 (곡당 10~30초)"
+        required: false
+        default: "300"
+
+# 이 워크플로는 저장소에 push하지 않는다(DB만 갱신). 읽기 권한이면 충분하다.
+permissions:
+  contents: read
+
+# 두 실행이 겹치면 같은 번호를 두 곡에 저장하려다 중복으로 실패한다. 진행 중인 실행은 취소하지 않고 기다린다.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  ky-manana:
+    runs-on: ubuntu-latest
+    # 121곡 실측 약 40분. limit 300이면 2시간 안팎까지 갈 수 있다.
+    timeout-minutes: 150
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup crawling
+        uses: ./.github/actions/setup-crawling
+        with:
+          supabase-url: ${{ secrets.SUPABASE_URL }}
+          supabase-key: ${{ secrets.SUPABASE_KEY }}
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          puppeteer: "true" # kysing.kr 확인(checkKYNumber)이 Puppeteer로 페이지를 연다
+
+      # 입력값은 run에 직접 넣지 않고 env로 넘긴다(스크립트가 형식을 검증한다).
+      - name: Backfill KY numbers
+        working-directory: packages/crawling
+        env:
+          KY_MANANA_APPLY: ${{ inputs.apply && 'true' || 'false' }}
+          KY_MANANA_FROM: ${{ inputs.from }}
+          KY_MANANA_TO: ${{ inputs.to }}
+          KY_MANANA_GENRES: ${{ inputs.genres }}
+          KY_MANANA_TOP: ${{ inputs.top }}
+          KY_MANANA_LIMIT: ${{ inputs.limit }}
+        run: pnpm run ky-manana
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ky-manana-result
+          path: packages/crawling/out/ky-manana/
+          if-no-files-found: ignore
+          retention-days: 30
