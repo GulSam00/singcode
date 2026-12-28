@@ -20,6 +20,7 @@ pnpm backfill-artists  # songs.artist에서 artists 마스터 테이블 백필
 pnpm backfill-artist-images # artists.image_url을 Deezer 공개 API로 채움 (키 불필요)
 pnpm song-images      # TJ 신곡 API 표지·가수 사진 → WebP 70 → Storage song-images (기본 드라이런, SONG_IMAGE_APPLY=true로 기록)
 pnpm song-images-purge # 출처별 곡 이미지 삭제 (SONG_IMAGE_PURGE_SOURCE, 기본 미리보기)
+pnpm song-images-deezer # TJ에 표지 없는 곡을 Deezer 트랙 검색으로 찾아 보기 (드라이런 전용)
 pnpm finalize-artist   # 이달의 아티스트 월간 확정 (지난달 투표 집계 → 순위 저장)
 pnpm trans-jpn         # 일본곡 제목/아티스트 한국어 번역 (TRANS_JPN_DRY_RUN=1로 미리보기)
 pnpm ig-recent-images  # 지난 한 주(일~토) TJ 신곡으로 인스타그램용 TJ·KY 이미지 생성 (IG_POST_DATE로 게시일 지정, 신곡이 없으면 건너뜀)
@@ -233,6 +234,9 @@ backfillSongImages.ts (pnpm song-images)
 - **매일**: `crawl_recent_tj.yml`이 `tj-badges` 다음에 `SONG_IMAGE_SEARCH_YM=current`·`SONG_IMAGE_APPLY=true`로 돈다(실패해도 워크플로는 성공).
   `current`는 recent-tj와 같은 기본 월이다. 이미 이미지가 붙은 곡은 건너뛰므로, 가수 사진이 붙은 곡에 나중에 표지가 생겨도 바꾸지 않는다.
 - 과거분(2014~)은 2026-12-27에 `song_images.yml`로 모두 채웠다(11,421장, 12,765곡).
+- **Deezer(2순위, 드라이런 단계)**: `pnpm song-images-deezer`가 표지 없는 신곡과 금영 곡 표본을 Deezer 트랙 검색으로 찾아 매칭률을 센다(`utils/deezerCover.ts`).
+  제목 `equal`/`alt` + 가수 `equal`(artist_ko·`artistAlias` 별칭 포함)일 때만 받는다. 저장은 아직 없다 — "못 찾음" 재시도 기록용 스키마와 함께 붙인다.
+  `song_images.yml`을 `source=deezer`로 수동 실행하면 Actions에서 돈다.
 - 삭제는 `pnpm song-images-purge`로 Storage 파일 → `image_assets` 순으로 한다(`song_images`는 cascade). SQL로 행만 지우면 파일이 고아로 남는다.
 
 ### TJ 반주 버전 뱃지 파이프라인

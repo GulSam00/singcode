@@ -177,3 +177,82 @@ export async function deleteImageAssetsDB(
   }
   return { deleted, failed };
 }
+
+/** Deezer로 표지를 찾을 대상 곡. 표지(song_images)가 아직 없는 곡만 */
+export interface CoverlessSong {
+  id: string;
+  title: string;
+  artist: string;
+  title_ko: string | null;
+  artist_ko: string | null;
+  num_ky: string | null;
+  release: string | null;
+}
+
+const COVERLESS_SELECT =
+  'id, title, artist, title_ko, artist_ko, num_ky, release, song_images(song_id)';
+
+// anti-join용 임베드 칸은 결과에 필요 없으니 필요한 칸만 다시 고른다.
+const stripEmbed = (rows: CoverlessSong[]): CoverlessSong[] =>
+  rows.map(({ id, title, artist, title_ko, artist_ko, num_ky, release }) => ({
+    id,
+    title,
+    artist,
+    title_ko,
+    artist_ko,
+    num_ky,
+    release,
+  }));
+
+/**
+ * release가 releaseFrom 이후인데 표지가 없는 곡.
+ * `song_images`를 임베드한 뒤 `is null`로 거르면 PostgREST가 anti-join(left join + null)으로 처리한다.
+ */
+export async function getCoverlessSongsSinceDB(releaseFrom: string): Promise<CoverlessSong[]> {
+  const supabase = getClient();
+  const rows = await selectAllPages<CoverlessSong & { song_images?: unknown }>((from, to) =>
+    supabase
+      .from('songs')
+      .select(COVERLESS_SELECT)
+      .gte('release', releaseFrom)
+      .is('song_images', null)
+      .order('id')
+      .range(from, to),
+  );
+  return stripEmbed(rows);
+}
+
+/** 금영 번호가 있는데 표지가 없는 곡 표본. id(uuid) 순이라 사실상 무작위다. */
+export async function getCoverlessKySongsSampleDB(limit: number): Promise<CoverlessSong[]> {
+  const supabase = getClient();
+  const { data, error } = await supabase
+    .from('songs')
+    .select(COVERLESS_SELECT)
+    .not('num_ky', 'is', null)
+    .is('song_images', null)
+    .order('id')
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return stripEmbed((data ?? []) as (CoverlessSong & { song_images?: unknown })[]);
+}
+
+export interface KyCoverCounts {
+  kySongs: number;
+  kySongsWithoutCover: number;
+}
+
+/** 금영 번호가 있는 곡 수와 그중 표지가 없는 곡 수 (행을 받지 않고 개수만 센다) */
+export async function countKyCoversDB(): Promise<KyCoverCounts> {
+  const supabase = getClient();
+  const [all, coverless] = await Promise.all([
+    supabase.from('songs').select('id', { count: 'exact', head: true }).not('num_ky', 'is', null),
+    supabase
+      .from('songs')
+      .select('id, song_images(song_id)', { count: 'exact', head: true })
+      .not('num_ky', 'is', null)
+      .is('song_images', null),
+  ]);
+  if (all.error) throw new Error(all.error.message);
+  if (coverless.error) throw new Error(coverless.error.message);
+  return { kySongs: all.count ?? 0, kySongsWithoutCover: coverless.count ?? 0 };
+}
