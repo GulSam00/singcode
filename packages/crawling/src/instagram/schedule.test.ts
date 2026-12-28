@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CHART_CYCLE_ANCHOR,
   formatPeriodLabel,
   formatPeriodTitle,
   formatWeekLabel,
+  getChartPeriod,
   getPeriod,
   isPostingDay,
   latestPostingDay,
+  resolveChartPostDate,
   resolvePostDate,
 } from './schedule';
 
@@ -102,5 +105,40 @@ describe('latestPostingDay / resolvePostDate', () => {
     expect(
       resolvePostDate({ IG_CYCLE_DAYS: '3', IG_CYCLE_ANCHOR: '2026-10-19' }, '2026-12-28'),
     ).toBe('2026-12-27');
+  });
+});
+
+describe('getChartPeriod', () => {
+  it('수요일 게시면 직전 일~토 한 주다', () => {
+    expect(getChartPeriod('2026-12-30')).toEqual({ from: '2026-12-20', to: '2026-12-26' });
+  });
+
+  it('일요일 게시면 바로 전날까지의 한 주다', () => {
+    expect(getChartPeriod('2026-12-27')).toEqual({ from: '2026-12-20', to: '2026-12-26' });
+  });
+
+  it('토요일 게시면 그날은 빼고 한 주 전 토요일까지다', () => {
+    expect(getChartPeriod('2026-12-26')).toEqual({ from: '2026-12-13', to: '2026-12-19' });
+  });
+
+  it('기간은 항상 일~토라 주차 제목이 나온다', () => {
+    const period = getChartPeriod('2026-12-30');
+    expect(formatPeriodTitle(period.from, period.to)).toBe('12월 4주차');
+  });
+});
+
+describe('resolveChartPostDate', () => {
+  it('IG_POST_DATE가 있으면 그대로 쓴다', () => {
+    expect(resolveChartPostDate({ IG_POST_DATE: '2026-12-31' }, '2026-12-28')).toBe('2026-12-31');
+  });
+
+  it('없으면 오늘 기준 가장 최근 수요일', () => {
+    expect(resolveChartPostDate({}, '2026-12-30')).toBe('2026-12-30');
+    expect(resolveChartPostDate({}, '2026-12-28')).toBe('2026-12-23');
+  });
+
+  it('수요일 기준일은 게시일 판정에도 그대로 쓴다', () => {
+    expect(isPostingDay('2026-12-30', CHART_CYCLE_ANCHOR)).toBe(true);
+    expect(isPostingDay('2026-12-27', CHART_CYCLE_ANCHOR)).toBe(false);
   });
 });

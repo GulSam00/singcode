@@ -1,0 +1,76 @@
+name: Publish Instagram TJ Chart
+
+on:
+  schedule:
+    # 매주 수요일 KST 00:43 (화 UTC 15:43). 직전 일~토 한 주의 TJ 인기곡 순위를 장르별 한 장씩 캐러셀 하나로 올린다.
+    # 일요일 신곡 게시물(publish_instagram.yml)과 겹치지 않게 주 중간에 둔다(2026-12-28 사용자 결정).
+    # 실제 인스타 게시 시각은 Buffer 게시 시간표(수요일 칸)가 정한다. cron이 늦어져도 IG_ENFORCE_CYCLE이
+    # 수요일인지 한 번 더 확인한다.
+    - cron: "43 15 * * 2"
+  workflow_dispatch:
+    inputs:
+      post_date:
+        description: "게시일 YYYY-MM-DD (비우면 가장 최근 수요일, 순위 기간은 그 직전 일~토)"
+        required: false
+      genres:
+        description: "장르 (StrType 값 쉼표 구분, 비우면 all,ballad,jpop,pop)"
+        required: false
+      mode:
+        description: "preview: 캡션만 출력 / draft: Buffer 초안 / queue: Buffer 대기열 / now: 바로 게시"
+        required: false
+        default: preview
+        type: choice
+        options: [preview, draft, queue, now]
+
+# 저장소에 push하지 않는다. 이미지·매니페스트는 아티팩트로만 남긴다.
+permissions:
+  contents: read
+
+# 같은 날 두 번 게시되지 않게 겹쳐 돌지 않는다. 스크립트도 최근 게시물 첫 줄로 중복을 한 번 더 거른다.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # 차트 API가 장르당 3~11초, 표지 40장 안팎이라 평소 2~3분.
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+
+      - name: Setup crawling
+        uses: ./.github/actions/setup-crawling
+        with:
+          supabase-url: ${{ secrets.SUPABASE_URL }}
+          supabase-key: ${{ secrets.SUPABASE_KEY }}
+
+      - name: Make images - makeInstagramChartImages.ts
+        working-directory: packages/crawling
+        env:
+          IG_POST_DATE: ${{ inputs.post_date }}
+          IG_CHART_GENRES: ${{ inputs.genres }}
+          IG_ENFORCE_CYCLE: ${{ github.event_name == 'schedule' }}
+        run: pnpm run ig-chart-images
+
+      # 예약 실행의 모드는 저장소 변수 IG_CHART_PUBLISH_MODE로 정한다(없으면 draft).
+      # 신곡 게시용 IG_PUBLISH_MODE와 따로 둬서, 신곡을 queue로 바꿔도 인기곡 첫 게시물은 초안으로 먼저 확인한다.
+      - name: Publish to Buffer - publishInstagramChartToBuffer.ts
+        working-directory: packages/crawling
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          BUFFER_CHANNEL_ID: ${{ vars.BUFFER_CHANNEL_ID }}
+          IG_POST_DATE: ${{ inputs.post_date }}
+          IG_PUBLISH_MODE: ${{ inputs.mode || vars.IG_CHART_PUBLISH_MODE || 'draft' }}
+        run: pnpm run ig-chart-publish
+
+      - name: Upload images and manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instagram-chart-${{ github.run_id }}
+          path: packages/crawling/out/instagram-chart/
+          if-no-files-found: ignore
+          retention-days: 30
