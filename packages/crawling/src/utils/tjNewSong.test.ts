@@ -62,6 +62,11 @@ describe('isTjNewSongItem', () => {
     ).toBe(true);
   });
 
+  it('선택 필드가 null이어도 통과 — TJ는 이미지 없는 곡에 thumbnailImg: null을 보낸다', () => {
+    expect(isTjNewSongItem({ ...realItem, thumbnailImg: null })).toBe(true);
+    expect(isTjNewSongItem({ ...realItem, word: null, com: null })).toBe(true);
+  });
+
   it('번호·발매일·문자열 필드가 어긋나면 거부', () => {
     expect(isTjNewSongItem({ ...realItem, pro: '91187' })).toBe(false);
     expect(isTjNewSongItem({ ...realItem, pro: 0 })).toBe(false);
@@ -70,6 +75,7 @@ describe('isTjNewSongItem', () => {
     expect(isTjNewSongItem({ ...realItem, publishdate: '20261218' })).toBe(false);
     expect(isTjNewSongItem({ ...realItem, publishdate: '2026-02-30' })).toBe(false);
     expect(isTjNewSongItem({ ...realItem, mv_yn: 1 })).toBe(false);
+    expect(isTjNewSongItem({ ...realItem, thumbnailImg: 123 })).toBe(false);
     expect(isTjNewSongItem([realItem])).toBe(false);
   });
 });
@@ -114,6 +120,12 @@ describe('mapTjNewSongItem', () => {
     expect(mapTjNewSongItem({ ...realItem, pro: null }).status).toBe('invalid');
     expect(mapTjNewSongItem({ ...realItem, indexTitle: '\uFE0F\u200B' }).status).toBe('invalid');
     expect(mapTjNewSongItem({ ...realItem, indexSong: '[MR]' }).status).toBe('invalid');
+  });
+
+  it('thumbnailImg가 null인 곡도 songs 행으로 바뀐다', () => {
+    const result = mapTjNewSongItem({ ...realItem, thumbnailImg: null });
+    expect(result.status).toBe('ok');
+    expect(result.status === 'ok' && result.song.num_tj).toBe('91187');
   });
 });
 
