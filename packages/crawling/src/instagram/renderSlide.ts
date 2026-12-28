@@ -19,6 +19,8 @@ const PADDING_X = 72;
 const ROW_HEIGHT = 190;
 const RULE = 3;
 const NUMBER_COL_WIDTH = 300;
+/** 5자리 번호(64px)가 들어가는 폭. 이니셜까지 합쳐 NUMBER_COL_WIDTH 안에 든다. */
+const NUMBER_WIDTH = 200;
 
 // 색은 라임 배경과 잉크(검정) 둘뿐이다.
 const COLOR = {
@@ -75,8 +77,30 @@ const ellipsis: Style = {
   textOverflow: 'ellipsis',
 };
 
-const getNumber = (song: InstaSong, edition: Edition) =>
-  edition === 'TJ' ? song.num_tj : song.num_ky;
+/** 번호가 없는 곡(신곡은 대개 금영 번호가 아직 없다)은 빈칸 대신 "-"로 둔다. */
+const formatNumber = (value: InstaSong['num_tj']): string => {
+  const text = value == null ? '' : String(value).trim();
+  return text || '-';
+};
+
+/**
+ * 번호 한 줄: 작은 이니셜(TJ·KY) + 큰 번호. 두 줄을 위아래로 쌓아 노래방 기계 종류와 상관없이 한 장으로 찾게 한다.
+ * 이니셜 칸 폭을 고정해 번호의 오른쪽 끝과 이니셜의 왼쪽 끝이 줄마다 맞는다.
+ */
+const numberLine = (label: string, value: InstaSong['num_tj']): Node =>
+  h({ alignItems: 'center', justifyContent: 'flex-end', gap: 14 }, [
+    h({ fontSize: 26, fontWeight: 700, color: COLOR.sub, letterSpacing: 1 }, label),
+    h(
+      {
+        width: NUMBER_WIDTH,
+        justifyContent: 'flex-end',
+        fontSize: 64,
+        fontWeight: 700,
+        lineHeight: 1.05,
+      },
+      formatNumber(value),
+    ),
+  ]);
 
 /**
  * 한국어 표기 한 줄과, 그 바로 아래의 원어 한 줄. 한국어로 바뀐 항목만 원문을 밑에 붙여서
@@ -128,10 +152,8 @@ const coverBox = (song: InstaSong, cover: string | undefined): Node =>
       );
 
 /** 곡 한 줄. 위아래를 굵은 선으로 구분하는 목록표 모양이고, 상자나 모서리 둥글림은 쓰지 않는다. */
-const songRow = (song: InstaSong, edition: Edition, cover: string | undefined): Node => {
-  const number = getNumber(song, edition);
-
-  return h(
+const songRow = (song: InstaSong, cover: string | undefined): Node =>
+  h(
     {
       alignItems: 'center',
       gap: 28,
@@ -153,13 +175,13 @@ const songRow = (song: InstaSong, edition: Edition, cover: string | undefined): 
           marginTop: 4,
         }),
       ]),
-      h(
-        { width: NUMBER_COL_WIDTH, flexShrink: 0, justifyContent: 'flex-end' },
-        h({ fontSize: 88, fontWeight: 700, lineHeight: 1 }, String(number ?? '–')),
-      ),
+      // TJ 번호를 위, 금영 번호를 아래에 둔다. 어느 판(TJ·KY)이든 두 번호를 함께 보여준다.
+      h({ width: NUMBER_COL_WIDTH, flexShrink: 0, flexDirection: 'column', gap: 6 }, [
+        numberLine('TJ', song.num_tj),
+        numberLine('KY', song.num_ky),
+      ]),
     ],
   );
-};
 
 export interface RenderMeta {
   edition: Edition;
@@ -219,7 +241,7 @@ const buildTree = (songs: InstaSong[], meta: RenderMeta): Node => {
       ),
 
       h({ flexDirection: 'column', flex: 1 }, [
-        ...songs.map(song => songRow(song, meta.edition, meta.covers?.get(String(song.id)))),
+        ...songs.map(song => songRow(song, meta.covers?.get(String(song.id)))),
         // 마지막 줄 아래에도 선을 그어 목록이 열린 채 끝나 보이지 않게 한다.
         h({ borderTop: `${RULE}px solid ${COLOR.ink}` }),
       ]),
