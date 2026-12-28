@@ -1,5 +1,6 @@
 import { VoteRow } from '@repo/constants';
 
+import type { ChartDbSong } from '@/instagram/chartPosts';
 import {
   ArtistBackfillSongRow,
   ArtistImageTarget,
@@ -260,4 +261,20 @@ export async function getArtistVotesByMonthDB(month: string): Promise<VoteRow[]>
   if (error) throw error;
 
   return data ?? [];
+}
+
+/**
+ * TJ 번호로 곡을 찾는다(인스타 인기곡 이미지용). 차트 API에 없는 한국어 표기와 금영 번호를 붙이는 데 쓴다.
+ * 한 번에 장르 하나의 10곡만 물으므로 PostgREST 행 제한에 걸리지 않는다.
+ */
+export async function getSongsByNumTjDB(numTjs: readonly string[]): Promise<ChartDbSong[]> {
+  if (numTjs.length === 0) return [];
+
+  const { data, error } = await getClient()
+    .from('songs')
+    .select('id, title, artist, title_ko, artist_ko, num_tj, num_ky')
+    .in('num_tj', [...numTjs]);
+
+  if (error) throw error;
+  return (data ?? []) as ChartDbSong[];
 }
