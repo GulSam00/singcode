@@ -144,7 +144,7 @@ async function runGroup(label: string, songs: CoverlessSong[]) {
   log(
     `찾음 ${matched} (${Math.round((matched / songs.length) * 100)}%) / 결과 없음 ${count('no_result')} / ` +
       `제목 불일치 ${count('title_mismatch')} / 가수 불일치 ${count('artist_mismatch')} / ` +
-      `표지 없음 ${count('no_cover')} / 오류 ${errors.length}`,
+      `다른 음원(MR 등) ${count('other_version')} / 표지 없음 ${count('no_cover')} / 오류 ${errors.length}`,
   );
 
   const lines = (status: DeezerCoverResult['status']) =>
@@ -164,6 +164,8 @@ async function runGroup(label: string, songs: CoverlessSong[]) {
   lines('match').slice(0, SAMPLE_LINES).forEach(log);
   log('[가수 불일치 — 별칭 사전이 필요한지 보는 용]');
   lines('artist_mismatch').slice(0, SAMPLE_LINES).forEach(log);
+  log('[다른 음원 — MR·리믹스라 뺀 것]');
+  lines('other_version').slice(0, 10).forEach(log);
   for (const o of errors.slice(0, 10))
     if (o.kind === 'error') log(`  [ERROR] ${describe(o.song)}: ${o.message}`);
 }

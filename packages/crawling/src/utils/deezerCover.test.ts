@@ -97,6 +97,37 @@ describe('pickDeezerCover', () => {
     expect(result.status).toBe('artist_mismatch');
   });
 
+  it('한글 가수명이 Deezer의 로마자 이름으로 읽히면 같은 가수', () => {
+    expect(
+      pickDeezerCover({ title: 'Miss Flower', artist: '스탠딩에그' }, [
+        track('Miss Flower', 'Standing Egg'),
+      ]).status,
+    ).toBe('match');
+    // 같은 제목의 노래방 음원 업로더는 로마자 규칙으로도 통과하지 못한다
+    expect(
+      pickDeezerCover({ title: 'Lovely Day', artist: '유진' }, [
+        track('Lovely Day', 'Bill Withers'),
+      ]).status,
+    ).toBe('artist_mismatch');
+  });
+
+  it('곡 제목에 없는 MR·리믹스 표기가 트랙에 있으면 다른 음원으로 보고 원곡 트랙을 고른다', () => {
+    const song = { title: '부산여자', artist: '동미' };
+    expect(pickDeezerCover(song, [track('부산여자 (MR)', '동미')]).status).toBe('other_version');
+    expect(
+      pickDeezerCover(song, [
+        track('부산여자 (MR)', '동미', COVER, 1),
+        track('부산여자', '동미', COVER, 2),
+      ]),
+    ).toMatchObject({ status: 'match', albumId: '2' });
+    // 곡 자체가 리믹스면 리믹스 트랙을 받는다
+    expect(
+      pickDeezerCover({ title: '척하면 척 (Remix)', artist: '강혜연' }, [
+        track('척하면 척 (Remix Version)', '강혜연'),
+      ]).status,
+    ).toBe('match');
+  });
+
   it('표지가 기본 그림뿐이면 no_cover, 다른 정상 트랙이 있으면 그쪽', () => {
     const song = { title: 'Song', artist: 'A' };
     expect(pickDeezerCover(song, [track('Song', 'A', PLACEHOLDER)]).status).toBe('no_cover');
