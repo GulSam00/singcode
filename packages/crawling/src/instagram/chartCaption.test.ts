@@ -4,6 +4,7 @@ import { StrType } from '../types';
 
 import { ALT_TEXT_LIMIT, CAPTION_LIMIT, MAX_HASHTAGS, measureCaption } from './caption';
 import {
+  CHART_CAPTION_TOP_N,
   buildChartAltText,
   buildChartCaption,
   buildChartCaptionHeadline,
@@ -39,7 +40,7 @@ const top10 = (overrides: Partial<ChartSong> = {}) =>
 
 describe('buildChartCaptionHeadline', () => {
   it('주차와 실제 날짜 범위를 함께 쓴다', () => {
-    expect(buildChartCaptionHeadline(period)).toBe('🏆 TJ 노래방 인기곡 | 12월 4주차 (12.20–26)');
+    expect(buildChartCaptionHeadline(period)).toBe('🏆 노래방 인기곡 | 12월 4주차 (12.20–26)');
   });
 });
 
@@ -65,15 +66,15 @@ describe('formatChartSongLine', () => {
 });
 
 describe('buildChartCaption', () => {
-  it('장르 순서대로 1~10위를 모두 싣는다', () => {
+  it('장르 순서대로 1~5위만 싣는다(이미지는 1~10위)', () => {
     const caption = buildChartCaption({
       period,
       posts: [post(StrType.All, top10()), post(StrType.Jpop, top10())],
     });
     expect(caption.split('\n')[0]).toBe(buildChartCaptionHeadline(period));
     expect(caption.indexOf('[종합]')).toBeLessThan(caption.indexOf('[JPOP]'));
-    expect(caption).toContain('10. 노래10 - 가수10 · TJ 50010 / KY 40010');
-    expect(caption).not.toContain('외 ');
+    expect(caption).toContain(`${CHART_CAPTION_TOP_N}. 노래5 - 가수5 · TJ 50005 / KY 40005`);
+    expect(caption).not.toContain(`${CHART_CAPTION_TOP_N + 1}. 노래6`);
   });
 
   it('해시태그는 5개까지', () => {
@@ -84,15 +85,19 @@ describe('buildChartCaption', () => {
   });
 
   it('길면 모든 장르에서 같은 수만큼 아래 순위부터 줄인다', () => {
-    const long = top10({ title: '아주 긴 제목'.repeat(8), artist: '아주 긴 가수'.repeat(4) });
+    const long = top10({ title: '아주 긴 제목'.repeat(20), artist: '아주 긴 가수'.repeat(8) });
     const caption = buildChartCaption({
       period,
       posts: [post(StrType.All, long), post(StrType.Ballad, long), post(StrType.Pop, long)],
     });
     expect(measureCaption(caption)).toBeLessThanOrEqual(CAPTION_LIMIT);
-    const hiddenNotes = caption.split('\n').filter(line => line.startsWith('외 '));
-    expect(hiddenNotes).toHaveLength(3);
-    expect(new Set(hiddenNotes).size).toBe(1);
+    const counts = caption
+      .split('[')
+      .slice(1)
+      .map(section => section.split('\n').filter(line => /^\d+\. /.test(line)).length);
+    expect(counts).toHaveLength(3);
+    expect(new Set(counts).size).toBe(1);
+    expect(counts[0]).toBeLessThan(CHART_CAPTION_TOP_N);
   });
 });
 
@@ -102,7 +107,7 @@ describe('buildChartAltText', () => {
       post(StrType.Pop, top10({ title: '긴 제목'.repeat(30) })),
       period,
     );
-    expect(text.startsWith('TJ 노래방 POP 인기곡 12월 4주차: ')).toBe(true);
+    expect(text.startsWith('노래방 POP 인기곡 12월 4주차: ')).toBe(true);
     expect(text.length).toBeLessThanOrEqual(ALT_TEXT_LIMIT);
   });
 });

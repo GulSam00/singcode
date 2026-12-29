@@ -29,7 +29,7 @@ import { fetchTjChart } from '../utils/tjChart';
  *
  * IG_POST_DATE=YYYY-MM-DD   게시일 (기본: 오늘 KST 기준 가장 최근 수요일).
  * IG_ENFORCE_CYCLE=true     게시일(수요일)이 아니면 아무것도 하지 않는다. 주 1회 cron이 날짜를 넘겨 밀렸을 때를 막는다.
- * IG_CHART_GENRES=all,...   만들 장르(StrType 값, 쉼표 구분). 기본 all,ballad,jpop,pop. 이 순서가 캐러셀 장 순서다.
+ * IG_CHART_GENRES=all,...   만들 장르(StrType 값, 쉼표 구분). 기본 all,ballad,jpop,pop,rock_metal,rap_hiphop. 이 순서가 캐러셀 장 순서다.
  * IG_OUT_DIR=out/instagram-chart  출력 폴더.
  */
 

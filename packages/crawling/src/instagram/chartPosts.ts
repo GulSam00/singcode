@@ -6,7 +6,8 @@ import { normalizeInvisible } from '../utils/normalizeInvisible';
 export const CHART_TOP_N = 10;
 
 /**
- * 기본 장르. 종합과 가요는 상위 10곡이 거의 같아(2026-12 실측 1~10위 완전 일치) 가요 대신 발라드를 넣었다.
+ * 기본 장르(이 순서가 캐러셀 장 순서). 종합과 가요는 상위 10곡이 같아(2026-12 실측 1~10위 완전 일치) 가요는 뺐다.
+ * 락/메탈·랩/힙합은 2026-12-30 사용자 요청으로 더했다(12/20~26 기준 락/메탈은 종합과 4곡·JPOP과 1곡, 랩/힙합은 어느 장르와도 0곡 겹침).
  * 바꾸려면 IG_CHART_GENRES=all,ballad,jpop,pop 처럼 StrType 값을 쉼표로 준다.
  */
 export const DEFAULT_CHART_GENRES: readonly StrType[] = [
@@ -14,6 +15,8 @@ export const DEFAULT_CHART_GENRES: readonly StrType[] = [
   StrType.Ballad,
   StrType.Jpop,
   StrType.Pop,
+  StrType.RockMetal,
+  StrType.RapHiphop,
 ];
 
 /** songs 표에서 읽어 오는 값. 일본곡 한국어 표기와 금영 번호는 차트 API에 없어 DB에서 붙인다. */

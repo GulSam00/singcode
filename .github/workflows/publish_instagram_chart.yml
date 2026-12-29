@@ -13,7 +13,7 @@ on:
         description: "게시일 YYYY-MM-DD (비우면 가장 최근 수요일, 순위 기간은 그 직전 일~토)"
         required: false
       genres:
-        description: "장르 (StrType 값 쉼표 구분, 비우면 all,ballad,jpop,pop)"
+        description: "장르 (StrType 값 쉼표 구분, 비우면 all,ballad,jpop,pop,rock_metal,rap_hiphop)"
         required: false
       mode:
         description: "preview: 캡션만 출력 / draft: Buffer 초안 / queue: Buffer 대기열 / now: 바로 게시"
