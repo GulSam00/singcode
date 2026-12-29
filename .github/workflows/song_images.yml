@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       source:
-        description: "tj = TJ 신곡 API 표지 저장 / deezer = TJ에 표지 없는 곡을 Deezer에서 찾아 보기(드라이런 전용, apply 무시)"
+        description: "tj = TJ 신곡 API 표지 저장 / deezer·caa = TJ에 표지 없는 곡을 Deezer·Cover Art Archive에서 찾아 보기(드라이런 전용, apply 무시)"
         type: choice
-        options: [tj, deezer]
+        options: [tj, deezer, caa]
         default: tj
       apply:
         description: "체크하면 Storage·DB에 실제로 쓴다. 비우면 드라이런(매칭 수·이미지 수·예상 용량만 출력)"
@@ -55,7 +55,7 @@ jobs:
 
       # 입력값은 run에 직접 넣지 않고 env로 넘긴다(스크립트가 형식을 검증한다).
       - name: Backfill song images
-        if: ${{ inputs.source != 'deezer' }}
+        if: ${{ inputs.source == 'tj' }}
         working-directory: packages/crawling
         env:
           SONG_IMAGE_APPLY: ${{ inputs.apply && 'true' || 'false' }}
@@ -64,11 +64,13 @@ jobs:
           SONG_IMAGE_SAMPLE: ${{ inputs.sample }}
         run: pnpm run song-images
 
-      # Deezer 표지 찾기 드라이런. 금영 곡 중 표지 없는 수와 신곡·금영 표본의 매칭률을 낸다.
-      - name: Find Deezer covers (dry run)
-        if: ${{ inputs.source == 'deezer' }}
+      # 외부 출처 표지 찾기 드라이런. 금영 곡 중 표지 없는 수와 신곡·금영 표본의 매칭률을 낸다.
+      # Deezer는 약관상 저장할 수 없어 비교용이고, caa(MusicBrainz + Cover Art Archive)가 저장 후보다.
+      - name: Find covers (dry run)
+        if: ${{ inputs.source != 'tj' }}
         working-directory: packages/crawling
         env:
+          SONG_IMAGE_COVER_SOURCE: ${{ inputs.source }}
           SONG_IMAGE_DEEZER_KY_SAMPLE: ${{ inputs.sample }}
         run: pnpm run song-images-deezer
 
@@ -77,7 +79,7 @@ jobs:
         if: always()
         working-directory: packages/crawling
         run: |
-          for f in src/assets/songImageLog.txt src/assets/deezerCoverLog.txt; do
+          for f in src/assets/songImageLog.txt src/assets/deezerCoverLog.txt src/assets/caaCoverLog.txt; do
             if [ -f "$f" ]; then
               {
                 echo '```'
@@ -90,7 +92,7 @@ jobs:
 
       # 드라이런 표본(WebP)을 내려받아 화질을 눈으로 확인할 수 있게 한다.
       - name: Upload dry-run sample
-        if: ${{ !inputs.apply && inputs.source != 'deezer' }}
+        if: ${{ !inputs.apply && inputs.source == 'tj' }}
         uses: actions/upload-artifact@v4
         with:
           name: song-images-sample

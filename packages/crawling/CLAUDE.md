@@ -23,7 +23,7 @@ pnpm backfill-artists  # songs.artist에서 artists 마스터 테이블 백필
 pnpm backfill-artist-images # artists.image_url을 Deezer 공개 API로 채움 (키 불필요)
 pnpm song-images      # TJ 신곡 API 표지·가수 사진 → WebP 70 → Storage song-images (기본 드라이런, SONG_IMAGE_APPLY=true로 기록)
 pnpm song-images-purge # 출처별 곡 이미지 삭제 (SONG_IMAGE_PURGE_SOURCE, 기본 미리보기)
-pnpm song-images-deezer # TJ에 표지 없는 곡을 Deezer 트랙 검색으로 찾아 보기 (드라이런 전용)
+pnpm song-images-deezer # TJ에 표지 없는 곡을 외부 출처에서 찾아 보기 (드라이런 전용, SONG_IMAGE_COVER_SOURCE=deezer|caa)
 pnpm finalize-artist   # 이달의 아티스트 월간 확정 (지난달 투표 집계 → 순위 저장)
 pnpm trans-jpn         # 일본곡 제목/아티스트 한국어 번역 (TRANS_JPN_DRY_RUN=1로 미리보기)
 pnpm ig-recent-images  # 지난 한 주(일~토) TJ 신곡으로 인스타그램용 TJ·KY 이미지 생성 (IG_POST_DATE로 게시일 지정, 신곡이 없으면 건너뜀)
@@ -326,6 +326,11 @@ backfillSongImages.ts (pnpm song-images)
   Deezer는 한국 가수를 로마자로 등록해서(스탠딩에그 ↔ Standing Egg), 한글 음절만으로 된 가수명은 `utils/hangulRomanize.ts`가 음절별 표기 후보로 한 번 더 비교한다.
   곡 제목에 없는 버전 표기(MR·Inst·Karaoke·Remix·Live 등)가 트랙 제목이나 앨범명 괄호 속에 있으면 다른 음원(`other_version`)으로 뺀다. 저장은 아직 없다 — "못 찾음" 재시도 기록용 스키마와 함께 붙인다.
   `song_images.yml`을 `source=deezer`로 수동 실행하면 Actions에서 돈다.
+  - **Deezer 표지는 저장하지 않는다.** Deezer API 약관(developers.deezer.com/termsofuse III-4)이 로컬 사본과 별도 DB 추출을 금지하고, III-1이 비상업 용도로 묶는다(2026-12-29 확인).
+    Apple Search API(홍보용·구매 배지 필수)와 Discogs(6시간 넘게 보관 금지)도 같은 이유로 뺐다. Deezer 드라이런은 매칭률 비교용으로만 남긴다.
+  - **Cover Art Archive(`source=caa`)가 저장 후보다.** MusicBrainz 녹음 검색(`utils/musicBrainzCover.ts`, 한국 곡도 한글로 등록돼 있다) →
+    release-group 표지(`coverartarchive.org/release-group/<id>/front-500`, 없으면 404). 판정은 Deezer와 같은 `pickDeezerCover`를 거친다.
+    MusicBrainz는 초당 1회 한도와 연락처 있는 User-Agent를 요구하고, 바쁘면 503을 줘 3·6·12초 쉬며 다시 묻는다.
 - 삭제는 `pnpm song-images-purge`로 Storage 파일 → `image_assets` 순으로 한다(`song_images`는 cascade). SQL로 행만 지우면 파일이 고아로 남는다.
 
 ### TJ 반주 버전 뱃지 파이프라인

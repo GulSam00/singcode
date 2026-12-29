@@ -17,12 +17,22 @@ import { compareArtists, compareTitles } from './songMatchPrecheck';
  *   로마자 표기("방탄소년단" ↔ "BTS")는 별칭 사전에 없으면 못 맞춘다 — 드라이런의 "가수 불일치" 수로 규모를 본다.
  */
 
+/**
+ * 후보 트랙. Deezer 응답 모양이지만 다른 출처(MusicBrainz + Cover Art Archive)도 이 모양으로 바꿔
+ * 같은 판정(pickDeezerCover)을 거친다. MusicBrainz는 id가 문자열(MBID)이다.
+ */
 export interface DeezerTrack {
-  id: number;
+  id: number | string;
   title: string;
   title_short?: string;
-  artist: { id: number; name: string };
-  album: { id: number; title: string; cover_xl?: string; cover_big?: string; md5_image?: string };
+  artist: { id: number | string; name: string };
+  album: {
+    id: number | string;
+    title: string;
+    cover_xl?: string;
+    cover_big?: string;
+    md5_image?: string;
+  };
 }
 
 export interface CoverTargetSong {
@@ -102,6 +112,14 @@ export function acceptedArtistNames(song: CoverTargetSong): string[] {
  * 같은 곡이 "YOASOBI 夜に駆ける" 자유 검색으로는 1위로 나와 자유 검색어를 쓰고, 맞는지는 pickDeezerCover가 가린다.
  */
 export function buildDeezerQueries(song: CoverTargetSong): string[] {
+  return buildSearchPairs(song).map(([artist, title]) => `${artist} ${title}`);
+}
+
+/**
+ * (가수, 제목) 검색 짝. 괄호 속(feat·부제)과 따옴표를 뺀 값이다. 출처마다 검색어 문법만 다르게 조립한다.
+ * 원어 표기 → 가수 괄호 속 별칭 → 한국어 표기 순이고 같은 짝은 한 번만 낸다.
+ */
+export function buildSearchPairs(song: CoverTargetSong): [string, string][] {
   const clean = (text: string) =>
     normalizeInvisible(text)
       .replace(/[([{].*?[)\]}]/g, ' ')
@@ -120,13 +138,18 @@ export function buildDeezerQueries(song: CoverTargetSong): string[] {
     pairs.push([song.artist_ko || song.artist, song.title_ko || song.title]);
   }
 
-  const queries = new Set<string>();
+  const seen = new Set<string>();
+  const result: [string, string][] = [];
   for (const [artist, title] of pairs) {
     const a = clean(artist) || artist.trim();
     const t = clean(title);
-    if (a && t) queries.add(`${a} ${t}`);
+    const key = `${a}\u0000${t}`;
+    if (a && t && !seen.has(key)) {
+      seen.add(key);
+      result.push([a, t]);
+    }
   }
-  return [...queries];
+  return result;
 }
 
 const titleMatches = (song: CoverTargetSong, track: DeezerTrack) => {

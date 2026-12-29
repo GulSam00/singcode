@@ -50,6 +50,7 @@ packages/crawling/src/assets/artistFinalizeLog.txt
 packages/crawling/src/assets/artistImageBackfillLog.txt
 packages/crawling/src/assets/songImageLog.txt
 packages/crawling/src/assets/deezerCoverLog.txt
+packages/crawling/src/assets/caaCoverLog.txt
 
 
 .cursorrules
