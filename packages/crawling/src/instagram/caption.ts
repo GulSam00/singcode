@@ -18,12 +18,11 @@ const HASHTAGS: Record<PostKind, readonly string[]> = {
   jpop: ['#노래방', '#TJ노래방', '#JPOP', '#일본노래', '#싱코드'],
 };
 
-const NUMBER_COLUMN: Record<Edition, keyof Pick<InstaSong, 'num_tj' | 'num_ky'>> = {
-  TJ: 'num_tj',
-  KY: 'num_ky',
-};
-
-const EDITION_LABEL: Record<Edition, string> = { TJ: 'TJ', KY: '금영(KY)' };
+/**
+ * 제목 앞에 붙이는 번호 종류. 곡 줄에 TJ·KY 번호를 둘 다 쓰므로 TJ판은 그냥 "노래방 신곡"이다(2026-12-30 사용자 결정).
+ * KY판(지금은 안 올린다)만 앞에 밝혀 둔다 — 두 판의 첫 줄이 같으면 중복 판별이 KY판을 TJ판으로 알고 건너뛴다.
+ */
+const EDITION_PREFIX: Record<Edition, string> = { TJ: '', KY: '금영(KY) ' };
 
 export interface CaptionInput {
   edition: Edition;
@@ -49,22 +48,42 @@ export const buildCaptionHeadline = ({
   const subject = kind === 'jpop' ? 'J-POP 신곡' : '신곡';
   // 주차 표기일 때는 실제 날짜 범위를 괄호로 덧붙인다. 범위가 곧 제목이면 한 번만 쓴다.
   const label = title === range ? range : `${title} (${range})`;
-  return `🎤 ${EDITION_LABEL[edition]} 노래방 ${subject} | ${label}`;
+  return `🎤 ${EDITION_PREFIX[edition]}노래방 ${subject} | ${label}`;
 };
 
 /** 번역 표기가 원어와 다를 때만 괄호로 덧붙인다. "Lemon"처럼 그대로인 번역은 붙이지 않는다. */
 const withKorean = (original: string, korean?: string | null): string =>
   korean && korean !== original ? `${original} (${korean})` : original;
 
+/** 캡션 곡 줄에 필요한 값. 신곡(InstaSong)과 인기곡(ChartSong)이 같은 모양으로 쓴다. */
+export interface CaptionSong {
+  title: string;
+  artist: string;
+  title_ko?: string | null;
+  artist_ko?: string | null;
+  num_tj?: number | string | null;
+  num_ky?: number | string | null;
+}
+
+const trimNumber = (value: CaptionSong['num_tj']): string =>
+  value == null ? '' : String(value).trim();
+
 /**
- * 곡 한 줄: "번호 제목 - 가수". 번역된 일본곡은 바뀐 항목 뒤에 한국어 표기를 괄호로 붙인다.
- * 원어를 앞에 두는 이유는 인스타 검색이 캡션 원문을 잡기 때문이다.
+ * 곡 한 줄: "제목 - 가수 · TJ 11111 / KY 22222". 번역된 일본곡은 바뀐 항목 뒤에 한국어 표기를 괄호로 붙인다.
+ * 원어를 앞에 두는 이유는 인스타 검색이 캡션 원문을 잡기 때문이다. 두 번호를 함께 써서 어느 노래방이든 이 줄로 찾게 한다.
+ * 없는 번호는 "KY -"로 남기지 않고 통째로 뺀다(2026-12-30 사용자 결정, 이미지는 칸이 있어 "-"로 둔다).
  */
-export const formatSongLine = (song: InstaSong, edition: Edition): string => {
-  const number = song[NUMBER_COLUMN[edition]] ?? '';
+export const formatSongLine = (song: CaptionSong): string => {
   const title = withKorean(song.title, song.title_ko);
   const artist = withKorean(song.artist, song.artist_ko);
-  return `${number} ${title} - ${artist}`.trim();
+  const numbers = [
+    ['TJ', trimNumber(song.num_tj)],
+    ['KY', trimNumber(song.num_ky)],
+  ]
+    .filter(([, number]) => number)
+    .map(([label, number]) => `${label} ${number}`)
+    .join(' / ');
+  return numbers ? `${title} - ${artist} · ${numbers}` : `${title} - ${artist}`;
 };
 
 /**
@@ -72,14 +91,14 @@ export const formatSongLine = (song: InstaSong, edition: Edition): string => {
  * 번호를 복사할 수 있게 한다. 길이 제한을 넘으면 뒤쪽 곡부터 줄이고 "외 N곡"으로 표시한다.
  */
 export function buildCaption(input: CaptionInput): string {
-  const { edition, kind, period, total, omittedCount, slides } = input;
+  const { kind, period, total, omittedCount, slides } = input;
   const songs = slides.flat();
   const subject = kind === 'jpop' ? 'J-POP 신곡' : '신곡';
 
   const head = [
     buildCaptionHeadline(input),
     '',
-    `${formatPeriodLabel(period.from, period.to)} 동안 ${EDITION_LABEL[edition]}에 들어온 ${subject} ${total}곡이에요.`,
+    `${formatPeriodLabel(period.from, period.to)} 동안 노래방에 새로 들어온 ${subject} ${total}곡이에요.`,
     '노래방 가기 전에 번호 저장해 두세요!',
     '',
   ];
@@ -91,7 +110,7 @@ export function buildCaption(input: CaptionInput): string {
   ];
 
   const compose = (shownCount: number): string => {
-    const lines = songs.slice(0, shownCount).map(song => formatSongLine(song, edition));
+    const lines = songs.slice(0, shownCount).map(formatSongLine);
     const hidden = omittedCount + (songs.length - shownCount);
     if (hidden > 0) lines.push(`외 ${hidden}곡`);
     return [...head, ...lines, ...tail].join('\n');
@@ -114,8 +133,8 @@ export function buildAltText(
 ): string {
   const label = formatPeriodTitle(input.period.from, input.period.to);
   const subject = input.kind === 'jpop' ? 'J-POP 신곡' : '신곡';
-  const prefix = `${EDITION_LABEL[input.edition]} 노래방 ${subject} ${label} (${pageIndex + 1}/${pageCount}): `;
-  const body = songs.map(song => formatSongLine(song, input.edition)).join(', ');
+  const prefix = `${EDITION_PREFIX[input.edition]}노래방 ${subject} ${label} (${pageIndex + 1}/${pageCount}): `;
+  const body = songs.map(formatSongLine).join(', ');
   const text = prefix + body;
   return text.length <= ALT_TEXT_LIMIT ? text : `${text.slice(0, ALT_TEXT_LIMIT - 1)}…`;
 }
