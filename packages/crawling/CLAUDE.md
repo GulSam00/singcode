@@ -174,7 +174,9 @@ auditKyNumbers.ts
   한글·영문 표기 차이(데이식스 ↔ DAY6)이고 kysing은 "DAY6(데이식스)"처럼 병기해 규칙으로 풀린다.
 - **틀린 기존 번호는 점검이 지우지 않는다.** 고치기는 `pnpm ky-fix`(아래)를 따로 켜야 한다(ky-verify의 자동 삭제와 다르다).
 - 이어 하기: Actions 캐시(`ky-audit-<preview|apply>-*`)에 `out/ky-audit/`을 저장한다. 미리보기와 저장은 캐시가 따로다. 캐시는 7일 쓰지 않으면 지워진다.
-- 환경변수: `KY_AUDIT_APPLY`, `KY_AUDIT_PLAN_ONLY`, `KY_AUDIT_KINDS`, `KY_AUDIT_MAX_MINUTES`(330), `KY_AUDIT_LIMIT`, `KY_AUDIT_CONCURRENCY`(2, 최대 4), `KY_AUDIT_OUT_DIR`.
+- 한 탭으로 수천 페이지를 열면 Chrome 메모리가 늘어 실행 서버가 통째로 멈출 수 있다. `KY_AUDIT_TASKS_PER_PAGE`(200)곡마다 탭을 새로 열고, 100곡마다 로그에 여유 메모리를 찍는다.
+  서버가 죽으면 저장 단계(캐시)까지 못 가 그 회차 진행분을 잃으므로, 길게 돌리기보다 `max_minutes`를 줄여 여러 번 돌리는 편이 안전하다.
+- 환경변수: `KY_AUDIT_APPLY`, `KY_AUDIT_TASKS_PER_PAGE`, `KY_AUDIT_PLAN_ONLY`, `KY_AUDIT_KINDS`, `KY_AUDIT_MAX_MINUTES`(330), `KY_AUDIT_LIMIT`, `KY_AUDIT_CONCURRENCY`(2, 최대 4), `KY_AUDIT_OUT_DIR`.
 
 **틀린 기존 번호 고치기** (`pnpm ky-fix`, 수동 `ky_fix.yml`)
 
