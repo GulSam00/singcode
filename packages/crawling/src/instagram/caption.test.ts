@@ -47,12 +47,10 @@ describe('buildCaptionHeadline', () => {
 });
 
 describe('formatSongLine', () => {
-  it('제목 - 가수 · TJ 번호 / KY 번호, 번호가 없으면 "-"', () => {
-    expect(formatSongLine(song(1))).toBe('노래1 - 가수1 · TJ 90001 / KY -');
+  it('제목 - 가수 · TJ 번호 / KY 번호, 없는 번호는 뺀다', () => {
+    expect(formatSongLine(song(1))).toBe('노래1 - 가수1 · TJ 90001');
     expect(formatSongLine(song(2, { num_ky: 45117 }))).toBe('노래2 - 가수2 · TJ 90002 / KY 45117');
-    expect(formatSongLine(song(3, { num_tj: ' ', num_ky: '' }))).toBe(
-      '노래3 - 가수3 · TJ - / KY -',
-    );
+    expect(formatSongLine(song(3, { num_tj: ' ', num_ky: '' }))).toBe('노래3 - 가수3');
   });
 
   it('번역된 일본곡은 바뀐 항목 뒤에만 한국어 표기를 붙인다', () => {
@@ -62,18 +60,18 @@ describe('formatSongLine', () => {
       title_ko: 'Lemon',
       artist_ko: '요네즈 켄시',
     });
-    expect(formatSongLine(jp)).toBe('Lemon - 米津玄師 (요네즈 켄시) · TJ 90002 / KY -');
+    expect(formatSongLine(jp)).toBe('Lemon - 米津玄師 (요네즈 켄시) · TJ 90002');
 
     const idol = song(3, { title: 'アイドル', artist: 'YOASOBI', title_ko: '아이돌' });
-    expect(formatSongLine(idol)).toBe('アイドル (아이돌) - YOASOBI · TJ 90003 / KY -');
+    expect(formatSongLine(idol)).toBe('アイドル (아이돌) - YOASOBI · TJ 90003');
   });
 });
 
 describe('buildCaption', () => {
   it('곡 목록과 해시태그를 담고, 해시태그는 5개를 넘지 않는다', () => {
     const caption = buildCaption(input());
-    expect(caption).toContain('노래1 - 가수1 · TJ 90001 / KY -');
-    expect(caption).toContain('노래3 - 가수3 · TJ 90003 / KY -');
+    expect(caption).toContain('노래1 - 가수1 · TJ 90001');
+    expect(caption).toContain('노래3 - 가수3 · TJ 90003');
     expect(caption).toContain('신곡 3곡');
 
     const hashtags = caption.match(/#\S+/g) ?? [];
@@ -106,7 +104,7 @@ describe('buildAltText', () => {
   it('몇 번째 장인지와 그 장의 곡을 읽어 준다', () => {
     const text = buildAltText(input(), [song(1), song(2)], 0, 2);
     expect(text).toBe(
-      '노래방 신곡 12월 4주차 (1/2): 노래1 - 가수1 · TJ 90001 / KY -, 노래2 - 가수2 · TJ 90002 / KY -',
+      '노래방 신곡 12월 4주차 (1/2): 노래1 - 가수1 · TJ 90001, 노래2 - 가수2 · TJ 90002',
     );
   });
 

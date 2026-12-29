@@ -65,20 +65,25 @@ export interface CaptionSong {
   num_ky?: number | string | null;
 }
 
-/** 번호가 없으면(신곡은 대개 금영 번호가 아직 없다) 이미지와 같이 "-"로 쓴다. */
-const formatNumber = (value: CaptionSong['num_tj']): string => {
-  const text = value == null ? '' : String(value).trim();
-  return text || '-';
-};
+const trimNumber = (value: CaptionSong['num_tj']): string =>
+  value == null ? '' : String(value).trim();
 
 /**
  * 곡 한 줄: "제목 - 가수 · TJ 11111 / KY 22222". 번역된 일본곡은 바뀐 항목 뒤에 한국어 표기를 괄호로 붙인다.
  * 원어를 앞에 두는 이유는 인스타 검색이 캡션 원문을 잡기 때문이다. 두 번호를 함께 써서 어느 노래방이든 이 줄로 찾게 한다.
+ * 없는 번호는 "KY -"로 남기지 않고 통째로 뺀다(2026-12-30 사용자 결정, 이미지는 칸이 있어 "-"로 둔다).
  */
 export const formatSongLine = (song: CaptionSong): string => {
   const title = withKorean(song.title, song.title_ko);
   const artist = withKorean(song.artist, song.artist_ko);
-  return `${title} - ${artist} · TJ ${formatNumber(song.num_tj)} / KY ${formatNumber(song.num_ky)}`;
+  const numbers = [
+    ['TJ', trimNumber(song.num_tj)],
+    ['KY', trimNumber(song.num_ky)],
+  ]
+    .filter(([, number]) => number)
+    .map(([label, number]) => `${label} ${number}`)
+    .join(' / ');
+  return numbers ? `${title} - ${artist} · ${numbers}` : `${title} - ${artist}`;
 };
 
 /**

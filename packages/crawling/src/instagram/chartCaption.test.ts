@@ -59,9 +59,9 @@ describe('formatChartSongLine', () => {
     expect(line).toBe('1. 晩餐歌 (만찬가) - tuki. (츠키) · TJ 52788 / KY 57828');
   });
 
-  it('번역이 원문과 같으면 괄호를 붙이지 않고, KY가 없으면 "-"', () => {
+  it('번역이 원문과 같으면 괄호를 붙이지 않고, KY가 없으면 KY를 뺀다', () => {
     const line = formatChartSongLine(song(2, { title: 'Lemon', title_ko: 'Lemon', num_ky: null }));
-    expect(line).toBe('2. Lemon - 가수2 · TJ 50002 / KY -');
+    expect(line).toBe('2. Lemon - 가수2 · TJ 50002');
   });
 });
 
