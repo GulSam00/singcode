@@ -114,6 +114,15 @@ const split = (raw: string): Parts => {
   };
 };
 
+/**
+ * 제목을 찾아보기용 키로 바꾼다: 핵심 제목, 괄호를 벗긴 전체, 괄호 속 부제.
+ * 두 제목이 키를 하나라도 공유하면 compareTitles가 equal 또는 alt를 낸다. 금영 전체 목록 색인(kyCatalog)이 쓴다.
+ */
+export const titleKeys = (title: string): string[] => {
+  const parts = split(title);
+  return [...new Set([parts.core, parts.flat, ...parts.inner].filter(Boolean))];
+};
+
 export const compareTitles = (a: string, b: string): TitleRelation => {
   const pa = split(a);
   const pb = split(b);

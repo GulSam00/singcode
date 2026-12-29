@@ -1,23 +1,29 @@
-import type { KyNumberCheckResult, KySaveResult, KyYoutubeSearchResult } from '@/types';
+import type { KyFindOutcome } from '@/crawling/kyNumberFinder';
+import type { KyNumberCheckResult, KySaveResult } from '@/types';
 
 /**
  * 금영 번호 배치(ky-youtube, ky-verify)가 조회 결과마다 DB에 무엇을 할지 정한다.
  * 원칙: 페이지를 못 받았거나 판정을 못 했으면(error) DB를 건드리지 않는다.
  */
 
-/** 수집 배치: success = 번호 저장 + 실패 목록에서 삭제, fail = 실패 기록(upsert), skip = 아무것도 안 함 */
+/**
+ * 수집 배치: success = 번호 저장 + 실패 목록에서 삭제, fail = 실패 기록(upsert), skip = 아무것도 안 함.
+ * 후보 찾기 결과(findKyNumber)로 정한다.
+ */
 export type KyCrawlAction = 'success' | 'fail' | 'skip';
 
-export const decideCrawlAction = (
-  search: KyYoutubeSearchResult,
-  check?: KyNumberCheckResult,
-): KyCrawlAction => {
-  if (search.status === 'error') return 'skip';
-  if (search.status === 'not_found') return 'fail';
-  if (!check || check.status === 'error') return 'skip';
-  // 수집 배치에서는 금영에 결과가 없거나 다른 곡이면 그 번호를 쓰지 않을 뿐이라, 둘 다 실패로 기록해
-  // 재시도 정책(최근 곡만, 7일 간격, 최대 5회)에 맡긴다.
-  return check.status === 'match' ? 'success' : 'fail';
+export const decideCrawlAction = (outcome: Pick<KyFindOutcome, 'status'>): KyCrawlAction => {
+  switch (outcome.status) {
+    case 'save':
+      return 'success';
+    // 후보가 없거나 모두 탈락이면 실패로 기록해 재시도 정책(최근 곡만, 7일 간격, 최대 5회)에 맡긴다.
+    case 'no_candidate':
+    case 'rejected':
+      return 'fail';
+    // 페이지를 못 받았거나 AI 판정이 실패했고 통과한 후보도 없다. 일시 장애일 수 있어 기록하지 않는다.
+    case 'error':
+      return 'skip';
+  }
 };
 
 /**
@@ -74,3 +80,12 @@ export const readPositiveIntEnv = (value: string | undefined, fallback: number):
  */
 export const isWholeRunFailed = (processed: number, errors: number): boolean =>
   processed > 0 && errors === processed;
+
+/**
+ * 실행 시간 예산. 곡마다 kysing 페이지를 여러 번 열 수 있어(후보당 약 4초) 대상이 많으면 Actions 제한 시간을 넘는다.
+ * 예산이 다 되면 남은 곡은 손대지 않고 끝낸다 — 기록이 없으니 다음 실행이 이어서 본다.
+ */
+export const createDeadline = (minutes: number, now: () => number = Date.now) => {
+  const endsAt = now() + minutes * 60_000;
+  return { passed: () => now() >= endsAt };
+};

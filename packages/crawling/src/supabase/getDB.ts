@@ -278,3 +278,46 @@ export async function getSongsByNumTjDB(numTjs: readonly string[]): Promise<Char
   if (error) throw error;
   return (data ?? []) as ChartDbSong[];
 }
+
+/** 이 금영 번호들을 이미 가진 곡. 번호 중복(songs_num_ky_key) 저장 실패를 미리 피하고, 어느 곡이 가졌는지 보여 주려고 쓴다. */
+export async function getSongsByNumKyDB(
+  numKys: readonly string[],
+): Promise<Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_tj' | 'num_ky'>[]> {
+  if (numKys.length === 0) return [];
+
+  const { data, error } = await getClient()
+    .from('songs')
+    .select('id, title, artist, num_tj, num_ky')
+    .in('num_ky', [...numKys]);
+
+  if (error) throw error;
+  return (data ?? []) as Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_tj' | 'num_ky'>[];
+}
+
+/** PostgREST가 한 번에 주는 최대 행 수. 이보다 크게 limit을 줘도 잘린다. */
+const SONGS_PAGE_SIZE = 1000;
+
+/**
+ * 금영 번호 전체 점검용으로 songs 전부를 받는다(2026-12 기준 약 8만 곡 → 80번 요청).
+ * id 순서로 range를 넘긴다. 한 페이지라도 실패하면 예외 — 일부만 보고 점검하면 결과가 틀린다.
+ */
+export async function getAllSongsForKyAuditDB(): Promise<
+  Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_ky'>[]
+> {
+  const supabase = getClient();
+  const rows: Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_ky'>[] = [];
+
+  for (let from = 0; ; from += SONGS_PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('songs')
+      .select('id, title, artist, num_ky')
+      .order('id', { ascending: true })
+      .range(from, from + SONGS_PAGE_SIZE - 1);
+
+    if (error) throw error;
+    const page = (data ?? []) as Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_ky'>[];
+    rows.push(...page);
+    if (page.length < SONGS_PAGE_SIZE) break;
+  }
+  return rows;
+}

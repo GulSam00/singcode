@@ -142,12 +142,6 @@ export interface KyVerifyTarget {
  */
 export type ScrapeError = { status: 'error'; message: string };
 
-/** YouTube @KARAOKEKY 채널 검색 결과 */
-export type KyYoutubeSearchResult =
-  | { status: 'found'; kyNum: string }
-  | { status: 'not_found' }
-  | ScrapeError;
-
 /** kysing.kr 번호 검색 + AI 일치 판정 결과 */
 export type KyNumberCheckResult =
   | { status: 'match'; foundTitle: string; foundArtist: string }
