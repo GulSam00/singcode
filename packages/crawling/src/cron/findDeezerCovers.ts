@@ -14,7 +14,11 @@ import {
   parseDeezerTrack,
   pickDeezerCover,
 } from '@/utils/deezerCover';
-import { buildMusicBrainzQueries, parseMusicBrainzRecordings } from '@/utils/musicBrainzCover';
+import {
+  buildMusicBrainzQueries,
+  parseMusicBrainzRecordings,
+  parseRetryAfter,
+} from '@/utils/musicBrainzCover';
 import { CURRENT_SEARCH_YM, resolveSongImageSearchYm } from '@/utils/songImagePlan';
 
 /**
@@ -36,7 +40,8 @@ import { CURRENT_SEARCH_YM, resolveSongImageSearchYm } from '@/utils/songImagePl
  * - SONG_IMAGE_COVER_SOURCE: deezer(기본) | caa
  * - SONG_IMAGE_DEEZER_SINCE: 신곡 기준일 YYYY-MM-DD (기본: recent-tj와 같은 기본 월의 1일)
  * - SONG_IMAGE_DEEZER_KY_SAMPLE: 금영 곡 표본 수 (기본 100, 0이면 생략)
- * - SONG_IMAGE_DEEZER_INTERVAL_MS: 요청 간격 (기본 deezer 300ms — 한도 IP당 5초 50회, caa 1100ms — MusicBrainz 한도 초당 1회)
+ * - SONG_IMAGE_DEEZER_INTERVAL_MS: 요청 간격 (기본 deezer 300ms — 한도 IP당 5초 50회, caa 2000ms — MusicBrainz 한도 초당 1회 + 공용 IP 여유)
+ * - SONG_IMAGE_COVER_MAX_MINUTES: 찾기에 쓸 시간 (기본 75분. 워크플로 90분 제한 안쪽에서 남은 곡은 "시간 초과"로 센다)
  */
 
 type SearchOutcome = { ok: true; tracks: DeezerTrack[] } | { ok: false; message: string };
@@ -57,6 +62,7 @@ const SAMPLE_LINES = 30;
 const MB_USER_AGENT = 'singcode-crawler/1.0 ( https://github.com/GulSam00/singcode )';
 
 const KY_SAMPLE = readInt('SONG_IMAGE_DEEZER_KY_SAMPLE', 100);
+const DEADLINE = Date.now() + readInt('SONG_IMAGE_COVER_MAX_MINUTES', 75) * 60_000;
 
 function readInt(name: string, fallback: number): number {
   const raw = process.env[name]?.trim();
@@ -124,14 +130,17 @@ async function searchDeezer(query: string, retried = false): Promise<SearchOutco
 }
 
 /**
- * MusicBrainz 녹음 검색. 서버가 바쁘면 503을 준다(공용 IP에서 잦다) — 3·6·12초 쉬며 세 번까지 다시 묻는다.
+ * MusicBrainz 녹음 검색. 한도를 넘으면 503을 준다. GitHub Actions는 공용 IP라 다른 사용자 몫까지 세여
+ * 2026-12-29 첫 실행(1.1초 간격, 3·6·12초 재시도)에서 100곡 중 79곡이 503으로 끝났다.
+ * 그래서 Retry-After가 오면 그만큼, 없으면 5·15·30·60초를 쉬고 다시 묻는다.
  */
 async function searchMusicBrainz(query: string): Promise<SearchOutcome> {
   const url = new URL('https://musicbrainz.org/ws/2/recording');
   url.search = new URLSearchParams({ query, fmt: 'json', limit: '10' }).toString();
   let lastMessage = '';
-  for (const backoff of [0, 3000, 6000, 12000]) {
-    if (backoff) await sleep(backoff);
+  let wait = 0;
+  for (const backoff of [5_000, 15_000, 30_000, 60_000, null]) {
+    if (wait) await sleep(wait);
     try {
       const response = await fetch(url, {
         headers: { 'User-Agent': MB_USER_AGENT, Accept: 'application/json' },
@@ -139,6 +148,8 @@ async function searchMusicBrainz(query: string): Promise<SearchOutcome> {
       });
       if (response.status === 503 || response.status === 429) {
         lastMessage = `HTTP ${response.status}`;
+        if (backoff === null) break;
+        wait = parseRetryAfter(response.headers.get('retry-after')) ?? backoff;
         continue;
       }
       if (!response.ok) return { ok: false, message: `HTTP ${response.status}` };
@@ -147,6 +158,8 @@ async function searchMusicBrainz(query: string): Promise<SearchOutcome> {
       return { ok: true, tracks };
     } catch (error) {
       lastMessage = errorMessage(error);
+      if (backoff === null) break;
+      wait = backoff;
     }
   }
   return { ok: false, message: `재시도 후에도 실패: ${lastMessage}` };
@@ -181,7 +194,8 @@ const SOURCES: Record<CoverSource['name'], CoverSource> = {
   },
   caa: {
     name: 'caa',
-    defaultIntervalMs: 1100,
+    // 한도는 초당 1회지만 공용 IP라 여유를 둔다.
+    defaultIntervalMs: 2000,
     queries: buildMusicBrainzQueries,
     search: searchMusicBrainz,
     hasCover: caaHasCover,
@@ -260,15 +274,25 @@ async function runGroup(
   if (songs.length === 0) return;
 
   const outcomes: FindOutcome[] = [];
-  for (const song of songs) outcomes.push(await findCover(source, intervalMs, song));
+  let skipped = 0;
+  for (const song of songs) {
+    if (Date.now() > DEADLINE) {
+      skipped++;
+      continue;
+    }
+    outcomes.push(await findCover(source, intervalMs, song));
+  }
+  if (skipped)
+    log(`시간 초과로 ${skipped}곡은 찾지 않았다 (아래 비율은 찾아 본 ${outcomes.length}곡 기준)`);
 
   const count = (status: DeezerCoverResult['status']) =>
     outcomes.filter(o => o.kind === 'result' && o.result.status === status).length;
   const errors = outcomes.filter(o => o.kind === 'error');
   const matched = count('match');
 
+  const tried = outcomes.length || 1;
   log(
-    `찾음 ${matched} (${Math.round((matched / songs.length) * 100)}%) / 결과 없음 ${count('no_result')} / ` +
+    `찾음 ${matched} (${Math.round((matched / tried) * 100)}%) / 결과 없음 ${count('no_result')} / ` +
       `제목 불일치 ${count('title_mismatch')} / 가수 불일치 ${count('artist_mismatch')} / ` +
       `다른 음원(MR 등) ${count('other_version')} / 표지 없음 ${count('no_cover')} / 오류 ${errors.length}`,
   );

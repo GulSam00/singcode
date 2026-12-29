@@ -330,7 +330,8 @@ backfillSongImages.ts (pnpm song-images)
     Apple Search API(홍보용·구매 배지 필수)와 Discogs(6시간 넘게 보관 금지)도 같은 이유로 뺐다. Deezer 드라이런은 매칭률 비교용으로만 남긴다.
   - **Cover Art Archive(`source=caa`)가 저장 후보다.** MusicBrainz 녹음 검색(`utils/musicBrainzCover.ts`, 한국 곡도 한글로 등록돼 있다) →
     release-group 표지(`coverartarchive.org/release-group/<id>/front-500`, 없으면 404). 판정은 Deezer와 같은 `pickDeezerCover`를 거친다.
-    MusicBrainz는 초당 1회 한도와 연락처 있는 User-Agent를 요구하고, 바쁘면 503을 줘 3·6·12초 쉬며 다시 묻는다.
+    MusicBrainz는 초당 1회 한도와 연락처 있는 User-Agent를 요구한다. Actions는 공용 IP라 503이 잦아(2026-12-29 첫 실행에서 100곡 중 79곡 실패)
+    요청 간격을 2초로 두고, 503이면 Retry-After만큼(없으면 5·15·30·60초) 쉬고 다시 묻는다. `SONG_IMAGE_COVER_MAX_MINUTES`(75)가 지나면 남은 곡은 건너뛴다.
 - 삭제는 `pnpm song-images-purge`로 Storage 파일 → `image_assets` 순으로 한다(`song_images`는 cascade). SQL로 행만 지우면 파일이 고아로 남는다.
 
 ### TJ 반주 버전 뱃지 파이프라인

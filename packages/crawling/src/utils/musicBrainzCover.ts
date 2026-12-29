@@ -82,3 +82,12 @@ export function parseMusicBrainzRecordings(body: unknown): DeezerTrack[] | null 
   }
   return candidates;
 }
+
+/** Retry-After(초 또는 HTTP 날짜)를 ms로. 없거나 이상하면 null. 너무 길면 2분으로 자른다. */
+export function parseRetryAfter(header: string | null, now = Date.now()): number | null {
+  if (!header) return null;
+  const seconds = Number(header);
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now;
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  return Math.min(ms, 120_000);
+}

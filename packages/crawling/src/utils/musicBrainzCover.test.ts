@@ -5,6 +5,7 @@ import {
   buildMusicBrainzQueries,
   coverArtUrl,
   parseMusicBrainzRecordings,
+  parseRetryAfter,
 } from './musicBrainzCover';
 
 // 2026-12-29 실제 응답(recording:"꽃바람" AND artist:"박상철")을 줄인 것
@@ -68,5 +69,19 @@ describe('buildMusicBrainzQueries', () => {
       'recording:"Say \\\\Hi" AND artist:"A"',
       'recording:"Say \\\\Hi"',
     ]);
+  });
+});
+
+describe('parseRetryAfter', () => {
+  const now = Date.parse('2026-12-29T17:00:00Z');
+  it('초 또는 HTTP 날짜를 ms로, 2분에서 자른다', () => {
+    expect(parseRetryAfter('7', now)).toBe(7000);
+    expect(parseRetryAfter('Tue, 29 Dec 2026 17:00:30 GMT', now)).toBe(30_000);
+    expect(parseRetryAfter('3600', now)).toBe(120_000);
+  });
+  it('없거나 이상하면 null', () => {
+    expect(parseRetryAfter(null, now)).toBeNull();
+    expect(parseRetryAfter('soon', now)).toBeNull();
+    expect(parseRetryAfter('-5', now)).toBeNull();
   });
 });
