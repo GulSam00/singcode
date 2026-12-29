@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  createDeadline,
   decideCrawlAction,
   decideSaveAction,
   decideVerifyAction,
@@ -8,30 +9,23 @@ import {
   readPositiveIntEnv,
 } from './kyBatch';
 
-const found = { status: 'found', kyNum: '12345' } as const;
 const match = { status: 'match', foundTitle: 'a', foundArtist: 'b' } as const;
 const mismatch = { status: 'mismatch', foundTitle: 'x', foundArtist: 'y' } as const;
 const notFound = { status: 'not_found' } as const;
 const error = { status: 'error', message: 'timeout' } as const;
 
 describe('decideCrawlAction', () => {
-  it('YouTube 페이지를 못 받으면 아무것도 기록하지 않는다', () => {
-    expect(decideCrawlAction(error)).toBe('skip');
+  it('kysing 확인을 통과한 번호가 있으면 성공', () => {
+    expect(decideCrawlAction({ status: 'save' })).toBe('success');
   });
 
-  it('YouTube 검색 결과가 없으면 실패로 기록한다', () => {
-    expect(decideCrawlAction(notFound)).toBe('fail');
+  it('후보가 없거나 모두 탈락하면 실패로 기록한다', () => {
+    expect(decideCrawlAction({ status: 'no_candidate' })).toBe('fail');
+    expect(decideCrawlAction({ status: 'rejected' })).toBe('fail');
   });
 
-  it('금영 페이지를 못 받거나 AI 판정이 실패하면 건너뛴다', () => {
-    expect(decideCrawlAction(found, error)).toBe('skip');
-    expect(decideCrawlAction(found)).toBe('skip');
-  });
-
-  it('금영에서 같은 곡이 확인되면 성공, 결과 없음·불일치는 실패', () => {
-    expect(decideCrawlAction(found, match)).toBe('success');
-    expect(decideCrawlAction(found, mismatch)).toBe('fail');
-    expect(decideCrawlAction(found, notFound)).toBe('fail');
+  it('페이지를 못 받거나 AI 판정이 실패하면 건너뛴다', () => {
+    expect(decideCrawlAction({ status: 'error' })).toBe('skip');
   });
 });
 
@@ -75,5 +69,17 @@ describe('isWholeRunFailed', () => {
     expect(isWholeRunFailed(0, 0)).toBe(false);
     expect(isWholeRunFailed(5, 4)).toBe(false);
     expect(isWholeRunFailed(5, 5)).toBe(true);
+  });
+});
+
+describe('createDeadline', () => {
+  it('정한 분이 지나면 passed가 true', () => {
+    let clock = 0;
+    const deadline = createDeadline(1, () => clock);
+    expect(deadline.passed()).toBe(false);
+    clock = 59_999;
+    expect(deadline.passed()).toBe(false);
+    clock = 60_000;
+    expect(deadline.passed()).toBe(true);
   });
 });

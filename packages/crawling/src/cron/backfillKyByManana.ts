@@ -5,25 +5,25 @@ import puppeteer from 'puppeteer';
 
 import { getTodayKST } from '@repo/constants';
 
+import { OUTCOME_LABEL, findOwnersInDb, resolveJudge, toTsv } from '@/crawling/kyFinderDeps';
 import {
-  type KyBackfillOutcome,
-  type KyBackfillTarget,
-  type KyNumberOwner,
+  type KyFindOutcome,
+  type KyFinderTarget,
   describeChecks,
-  findKyNumberByManana,
-} from '@/crawling/kyMananaBackfill';
+  findKyNumber,
+} from '@/crawling/kyNumberFinder';
 import { deleteInvalidKYSongDB } from '@/supabase/deleteDB';
-import { getSongsByNumKyDB, getSongsByNumTjDB } from '@/supabase/getDB';
+import { getSongsByNumTjDB } from '@/supabase/getDB';
 import { updateSongKyNumDB } from '@/supabase/updateDB';
 import { STR_TYPE_LABEL, StrType } from '@/types';
 import { readPositiveIntEnv } from '@/utils/kyBatch';
+import { fetchKyCatalog } from '@/utils/kyCatalog';
 import { fetchTjChart } from '@/utils/tjChart';
-import { type AiJudge, askOpenAI } from '@/utils/validateSongMatch';
 
 /**
  * TJ 인기곡 차트에 오른 곡 중 금영 번호가 빈 곡을 manana 후보 + kysing.kr 확인으로 채운다.
  *
- * 왜 따로 있나: ky-youtube는 YouTube 금영 채널 검색의 첫 영상만 본다. 유명한 옛 곡은 다른 가수 버전이 먼저 나와
+ * 왜 따로 있나: 예전 ky-youtube는 YouTube 금영 채널 검색의 첫 영상만 봤다. 유명한 옛 곡은 다른 가수 버전이 먼저 나와
  * (Creep → 로이킴, Let It Go → 효린) 실패로 남고, 실패곡은 생성 90일 이내만 재시도해 영영 다시 돌지 않는다.
  * 2026-12-20~26 차트 POP·JPOP 1~10위의 빈 번호 11곡 중 10곡이 manana에 정답 후보로 있었다.
  *
@@ -91,30 +91,6 @@ const collectChartNumbers = async (
   return { bestRank, failedGenres };
 };
 
-const findOwners = async (numKys: readonly string[]): Promise<Map<string, KyNumberOwner>> => {
-  const rows = await getSongsByNumKyDB(numKys);
-  return new Map(
-    rows
-      .filter(row => row.num_ky)
-      .map(row => [String(row.num_ky), { id: row.id, title: row.title, artist: row.artist }]),
-  );
-};
-
-/** 키가 없을 때 쓰는 AI 판정. 던지면 checkKYNumber가 error로 돌려주고 그 후보는 저장되지 않는다. */
-const noKeyJudge: AiJudge = async () => {
-  throw new Error('OPENAI_API_KEY 없음 — AI 판정 필요');
-};
-
-/** TSV 한 칸. 탭·줄바꿈이 섞이면 열이 밀리므로 공백으로 바꾼다. */
-const tsvField = (value: string) => value.replace(/[\t\r\n]+/g, ' ');
-
-const OUTCOME_LABEL: Record<KyBackfillOutcome['status'], string> = {
-  save: '저장 예정',
-  no_candidate: '후보 없음',
-  rejected: '후보 모두 탈락',
-  error: '오류',
-};
-
 const main = async () => {
   const period = resolvePeriod();
   const genres = resolveGenres();
@@ -131,21 +107,23 @@ const main = async () => {
   }
 
   const dbSongs = await getSongsByNumTjDB([...bestRank.keys()]);
-  const targets: (KyBackfillTarget & { rank: number; genre: StrType })[] = dbSongs
-    .filter(song => song.num_tj && !song.num_ky)
-    .map(song => ({ ...song, ...bestRank.get(String(song.num_tj))! }))
-    .sort((a, b) => a.rank - b.rank)
-    .slice(0, LIMIT);
+  const targets: (KyFinderTarget & { num_tj: string | null; rank: number; genre: StrType })[] =
+    dbSongs
+      .filter(song => song.num_tj && !song.num_ky)
+      .map(song => ({ ...song, ...bestRank.get(String(song.num_tj))! }))
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, LIMIT);
 
   console.log(
     `🎯 차트 곡 ${bestRank.size}곡 중 DB에 있는 곡 ${dbSongs.length}, 금영 번호 빈 곡 ${targets.length}` +
       (targets.length === LIMIT ? ` (상한 ${LIMIT})` : ''),
   );
 
-  const judge = process.env.OPENAI_API_KEY ? askOpenAI : noKeyJudge;
+  const judge = resolveJudge();
+  const catalog = await fetchKyCatalog();
   const planned = new Map<string, string>();
   const rows: string[][] = [];
-  const counts: Record<KyBackfillOutcome['status'] | 'saved' | 'saveFailed', number> = {
+  const counts: Record<KyFindOutcome['status'] | 'saved' | 'saveFailed', number> = {
     save: 0,
     no_candidate: 0,
     rejected: 0,
@@ -168,9 +146,15 @@ const main = async () => {
           `${target.title} - ${target.artist} (TJ ${target.num_tj})`,
       );
 
-      let outcome: KyBackfillOutcome;
+      let outcome: KyFindOutcome;
       try {
-        outcome = await findKyNumberByManana(target, { page, judge, findOwners, planned });
+        outcome = await findKyNumber(target, {
+          page,
+          judge,
+          catalog,
+          findOwners: findOwnersInDb,
+          planned,
+        });
       } catch (error) {
         // findOwners(DB 조회) 실패. 번호 주인을 모르면 저장하지 않는다.
         outcome = {
@@ -238,7 +222,7 @@ const main = async () => {
     '후보 확인',
     '저장',
   ];
-  writeFileSync(file, [header, ...rows].map(row => row.map(tsvField).join('\t')).join('\n') + '\n');
+  writeFileSync(file, toTsv([header, ...rows]));
 
   console.log('------------------------------------------------');
   console.log(

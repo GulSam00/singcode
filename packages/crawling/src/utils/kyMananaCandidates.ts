@@ -2,7 +2,7 @@ import { normalizeInvisible } from './normalizeInvisible';
 import { type ArtistRelation, type TitleRelation, precheckSongMatch } from './songMatchPrecheck';
 
 /**
- * manana 공개 API(금영 제목 검색) 결과에서 "확인해 볼 만한 금영 번호"를 고른다. 순수 함수.
+ * manana 금영 목록(kyCatalog)에서 찾은 곡 중 "확인해 볼 만한 금영 번호"를 고른다. 순수 함수.
  *
  * manana는 후보를 주는 곳일 뿐 정답의 근거가 아니다. 예전 findKYByOpen은 manana 결과를 가수 이름 includes만으로
  * 골라 바로 저장해 오답이 많았다. 여기서는 후보만 추리고, 저장 전 확인은 kysing.kr 번호 검색 + 기존 일치 판정
@@ -25,18 +25,6 @@ export interface KyCandidate extends MananaKySong {
 
 /** 한 곡당 kysing 확인을 몇 번까지 할지. 페이지 하나에 수 초가 걸리고 AI 판정이 붙을 수 있다. */
 export const MAX_CANDIDATES = 3;
-
-/**
- * TJ 제목으로 manana 검색어를 만든다.
- * 괄호 뒤(OST·드라마명 표기)는 TJ와 금영의 표기가 달라("(Frozen(겨울왕국) OST)" ↔ "(영화"겨울 왕국")") 검색을 망치므로 자른다.
- * 괄호로 시작하는 제목처럼 자르고 나면 빈 문자열이면 원래 제목을 쓴다.
- */
-export const buildMananaQuery = (title: string): string => {
-  // manana는 검색어를 URL 경로에 넣는다. '/'가 있으면(%2F로 바꿔도) 경로가 깨져 오류가 나서 공백으로 바꾼다("W / X / Y").
-  const clean = normalizeInvisible(title).replace(/\//g, ' ').replace(/\s+/g, ' ').trim();
-  const head = clean.split(/[([{]/)[0]?.trim() ?? '';
-  return head.length > 0 ? head : clean;
-};
 
 // "Feat.X", "(Feat. X,Y)", "ft. X", "featuring X". 괄호가 없으면 끝까지가 참여 가수다.
 const FEAT_PATTERN = /(?:^|[\s(])(?:feat\.?|ft\.|featuring)\s*([^)]*)/gi;
@@ -75,8 +63,8 @@ const sameCredit = (a: string, b: string): boolean => {
  * TJ와 금영의 feat. 참여 가수가 다른가. 다르면 같은 곡의 다른 반주 버전일 가능성이 높다.
  *   TJ "Despacito - Luis Fonsi(Feat.Daddy Yankee)" ↔ KY "Despacito(Feat.Daddy Yankee,Justin Bieber)" (리믹스)
  *   TJ "Lay Me Down - Sam Smith(Feat.John Legend)" ↔ KY "Lay Me Down - Sam Smith" (솔로판)
- * 규칙 판정(precheckSongMatch)은 feat 꼬리를 지우고 비교해 이 차이를 못 본다. 그 판정은 ky-youtube·ky-verify와 함께 쓰므로
- * 여기서 백필 저장만 막는다. 한쪽 칸에만 적힌 경우(제목 칸 ↔ 가수 칸)는 같은 것으로 본다.
+ * 규칙 판정(precheckSongMatch)은 feat 꼬리를 지우고 비교해 이 차이를 못 본다. 그 판정은 ky-verify와 함께 쓰므로
+ * 번호 찾기(findKyNumber)의 저장만 여기서 막는다. 한쪽 칸에만 적힌 경우(제목 칸 ↔ 가수 칸)는 같은 것으로 본다.
  */
 export const featCreditsDiffer = (
   tj: { title: string; artist: string },
@@ -84,9 +72,50 @@ export const featCreditsDiffer = (
 ): boolean => {
   const tjCredits = extractFeatCredits(tj.title, tj.artist);
   const kyCredits = extractFeatCredits(ky.title, ky.artist);
-  const covered = (from: string[], to: string[]) =>
-    from.every(name => to.some(other => sameCredit(name, other)));
-  return !covered(tjCredits, kyCredits) || !covered(kyCredits, tjCredits);
+  // 상대의 feat 목록에 있거나, 상대가 그 사람을 주 가수로 적었으면 같은 사람이 참여한 것이다.
+  //   TJ "メルト - 初音ミク" ↔ KY "メルト - supercell feat.初音ミク" (보컬로이드: TJ는 가수 칸, 금영은 feat)
+  const covered = (from: string[], to: string[], otherArtist: string) => {
+    const artistText = normalizeCredit(otherArtist);
+    return from.every(
+      name =>
+        to.some(other => sameCredit(name, other)) ||
+        artistText.includes(name.replace(TRUNCATED, '')),
+    );
+  };
+  return !covered(tjCredits, kyCredits, ky.artist) || !covered(kyCredits, tjCredits, tj.artist);
+};
+
+/**
+ * manana가 잘라 보낸 금영 쪽 제목·가수를 비교할 수 있게 다듬는다. 순수 함수.
+ *   - 가수: "이찬원" → "이찬", "Lewis Capaldi" → "Lewis Capald"처럼 표시 폭에서 잘린다(점이 없을 때도 있다).
+ *     TJ 가수가 그 글자로 시작하면(두 글자 이상) TJ 가수로 본다.
+ *   - 제목: "オレンジ ("劇場版ハイキュー!! ゴミ捨て.."처럼 괄호가 닫히기 전에 잘리면 그 괄호부터 버린다.
+ * kysing.kr 값은 잘리지 않아 이 함수를 거치지 않는다.
+ */
+export const untruncateMananaSong = (
+  tj: { title: string; artist: string },
+  ky: { title: string; singer: string },
+): { title: string; singer: string } => {
+  const stripDots = (text: string) => text.replace(/\s*(?:\.\.|…)\s*$/, '');
+
+  let title = stripDots(ky.title.trim());
+  const lastOpen = Math.max(title.lastIndexOf('('), title.lastIndexOf('（'));
+  const lastClose = Math.max(title.lastIndexOf(')'), title.lastIndexOf('）'));
+  if (lastOpen > lastClose) title = title.slice(0, lastOpen).trim() || title;
+
+  const singer = stripDots(ky.singer.trim());
+  // TJ 가수에서 괄호(feat·별칭)를 뗀 주 가수와 비교한다. 통째로 비교하면 "Sam Smith" ↔ "Sam Smith(Feat.John Legend)"가
+  // 잘린 것으로 보여 feat 차이가 사라진다.
+  const tjMain = tj.artist
+    .replace(/\s*[([].*$/, '')
+    .replace(/\s(?:feat\.?|ft\.|featuring)\s.*$/i, '')
+    .trim();
+  const kyCompact = normalizeCredit(singer);
+  const tjCompact = normalizeCredit(tjMain);
+  const truncated =
+    kyCompact.length >= 2 && kyCompact.length < tjCompact.length && tjCompact.startsWith(kyCompact);
+
+  return { title, singer: truncated ? tjMain : singer };
 };
 
 const priority = (c: KyCandidate): number => {
@@ -121,7 +150,8 @@ export const pickKyCandidates = (
     if (!/^\d+$/.test(no) || seen.has(no)) continue;
     seen.add(no);
 
-    const pre = precheckSongMatch(target.title, target.artist, result.title, result.singer);
+    const ky = untruncateMananaSong(target, result);
+    const pre = precheckSongMatch(target.title, target.artist, ky.title, ky.singer);
     candidates.push({
       no,
       title: result.title.trim(),
@@ -140,7 +170,7 @@ export const pickKyCandidates = (
     .map(({ candidate }) => candidate);
 };
 
-/** manana 검색 결과. error(요청 실패)와 not_found(결과 없음)는 섞지 않는다. */
+/** manana 응답 검사 결과. error(형식 이상)와 not_found(결과 없음)는 섞지 않는다. */
 export type MananaSearchResult =
   | { status: 'found'; songs: MananaKySong[] }
   | { status: 'not_found' }

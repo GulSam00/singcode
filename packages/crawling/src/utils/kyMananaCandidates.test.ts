@@ -1,32 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  buildMananaQuery,
   featCreditsDiffer,
   parseMananaResponse,
   pickKyCandidates,
+  untruncateMananaSong,
 } from './kyMananaCandidates';
-
-describe('buildMananaQuery', () => {
-  it('괄호부터 뒤(OST·드라마 표기)를 자른다', () => {
-    expect(buildMananaQuery('Let It Go(Frozen(겨울왕국) OST)')).toBe('Let It Go');
-    expect(buildMananaQuery("Lemon(ドラマ'アンナチュラル' OST)")).toBe('Lemon');
-  });
-
-  it("'/'는 공백으로 바꾼다", () => {
-    expect(buildMananaQuery('W / X / Y')).toBe('W X Y');
-  });
-
-  it('보이지 않는 문자를 지운다', () => {
-    expect(buildMananaQuery('\u200bAll I Want For Christmas Is You\u200b')).toBe(
-      'All I Want For Christmas Is You',
-    );
-  });
-
-  it('괄호로 시작해 자르면 빈 제목이면 원래 제목을 쓴다', () => {
-    expect(buildMananaQuery('(여자)아이들')).toBe('(여자)아이들');
-  });
-});
 
 describe('pickKyCandidates', () => {
   it('규칙 일치 후보를 맨 앞에 두고, 제목만 같은 다른 가수는 뒤에 둔다', () => {
@@ -136,6 +115,15 @@ describe('featCreditsDiffer', () => {
     ).toBe(false);
   });
 
+  it('보컬로이드처럼 TJ 가수 칸의 이름이 금영 feat에 있으면 같다', () => {
+    expect(
+      featCreditsDiffer(
+        { title: 'メルト', artist: '初音ミク' },
+        { title: 'メルト', artist: 'supercell feat.初音ミク' },
+      ),
+    ).toBe(false);
+  });
+
   it('양쪽 모두 feat가 없으면 다르지 않다', () => {
     expect(
       featCreditsDiffer(
@@ -143,5 +131,40 @@ describe('featCreditsDiffer', () => {
         { title: 'Creep', artist: 'Radiohead' },
       ),
     ).toBe(false);
+  });
+});
+
+describe('untruncateMananaSong', () => {
+  it('잘린 가수는 TJ 가수로 시작하면 TJ 가수로 본다', () => {
+    expect(
+      untruncateMananaSong(
+        { title: '진또배기', artist: '이찬원' },
+        { title: '진또배기', singer: '이찬' },
+      ).singer,
+    ).toBe('이찬원');
+    expect(
+      untruncateMananaSong(
+        { title: 'x', artist: 'Dan+Shay,Justin Bieber' },
+        { title: 'x', singer: 'Dan+Shay,Jus..' },
+      ).singer,
+    ).toBe('Dan+Shay,Justin Bieber');
+  });
+
+  it('한 글자만 겹치거나 금영 쪽이 더 길면 그대로 둔다', () => {
+    expect(
+      untruncateMananaSong({ title: 'x', artist: '이루' }, { title: 'x', singer: '이' }).singer,
+    ).toBe('이');
+    expect(
+      untruncateMananaSong({ title: 'x', artist: '김범' }, { title: 'x', singer: '김범수' }).singer,
+    ).toBe('김범수');
+  });
+
+  it('닫히지 않은 괄호에서 잘린 제목은 그 괄호부터 버린다', () => {
+    expect(
+      untruncateMananaSong(
+        { title: 'オレンジ', artist: 'SPYAIR' },
+        { title: 'オレンジ ("劇場版ハイキュー!! ゴミ捨て..', singer: 'SPYAIR' },
+      ).title,
+    ).toBe('オレンジ');
   });
 });
