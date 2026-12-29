@@ -321,3 +321,37 @@ export async function getAllSongsForKyAuditDB(): Promise<
   }
   return rows;
 }
+
+/** in() 필터는 쿼리스트링에 실리므로 값을 이만큼씩 나눠 보낸다. */
+const IN_FILTER_CHUNK = 100;
+
+/**
+ * 곡 id로 지금의 금영 번호를 받는다(ky-fix가 고치기 직전에 다시 확인하는 용도).
+ * 한 묶음이라도 실패하면 예외 — 지금 값을 모르는 곡은 고치지 않는다.
+ */
+export async function getSongsKyByIdsDB(
+  ids: readonly string[],
+): Promise<Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_ky'>[]> {
+  const supabase = getClient();
+  const rows: Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_ky'>[] = [];
+
+  for (let i = 0; i < ids.length; i += IN_FILTER_CHUNK) {
+    const { data, error } = await supabase
+      .from('songs')
+      .select('id, title, artist, num_ky')
+      .in('id', ids.slice(i, i + IN_FILTER_CHUNK));
+
+    if (error) throw error;
+    rows.push(...((data ?? []) as Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_ky'>[]));
+  }
+  return rows;
+}
+
+/** getSongsByNumKyDB를 100개씩 나눠 부른다. 번호가 많아도 URL 길이 제한에 걸리지 않는다. */
+export async function getSongsByNumKyChunkedDB(numKys: readonly string[]) {
+  const rows: Awaited<ReturnType<typeof getSongsByNumKyDB>> = [];
+  for (let i = 0; i < numKys.length; i += IN_FILTER_CHUNK) {
+    rows.push(...(await getSongsByNumKyDB(numKys.slice(i, i + IN_FILTER_CHUNK))));
+  }
+  return rows;
+}
