@@ -9,9 +9,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-pnpm ky-youtube        # YouTube 크롤링으로 KY 번호 수집 + AI 검증
+pnpm ky-youtube        # 빈 KY 번호 수집: manana 금영 목록 → 없으면 YouTube 영상 여러 개 → kysing 확인 + AI 검증
 pnpm ky-verify         # 기존 KY 번호의 실제 존재 여부 재검증 (체크포인트 지원)
 pnpm ky-update         # ky-youtube + ky-verify 병렬 실행
+pnpm ky-audit          # songs 전체 KY 번호 1회 점검 (있으면 검증, 없으면 찾기, 기본 미리보기, 이어 하기)
 pnpm ky-manana         # TJ 차트에 오른 곡의 빈 금영 번호를 manana 후보 + kysing 확인으로 채움 (기본 미리보기, KY_MANANA_APPLY=true로 저장)
 pnpm recent-tj         # TJ 월별 신곡 API로 최신곡 수집 (RECENT_TJ_SEARCH_YM, RECENT_TJ_DRY_RUN=true)
 pnpm tj-all-number     # TJ 번호 구간 전수 크롤링 (START_NUMBER~END_NUMBER, 누락 신곡 복구용)
@@ -76,9 +77,13 @@ BUFFER_API_KEY=   # ig-publish만 쓴다. Actions에서는 secret으로 넘긴�
 ```
 crawlYoutube.ts (pnpm ky-youtube)
   └─ getKyCrawlTargetsDB()        # RPC get_ky_crawl_targets — 대상 선정은 DB에서
-  └─ YouTube @KARAOKEKY 채널 검색  # puppeteer + cheerio로 번호 스크래핑
-  └─ checkKYNumber()              # crawling/isValidKYExistNumber.ts — kysing.kr에서 번호 확인
-       └─ validateSongMatch()     # 규칙 1차 판정(songMatchPrecheck) → 애매하면 OpenAI gpt-6-luna
+  └─ fetchKyCatalog()             # utils/kyCatalog.ts — manana 금영 전체 목록(약 5.7만 곡, 40초). 실패하면 YouTube만
+  └─ findKyNumber()               # crawling/kyNumberFinder.ts — 후보 순서(2026-12-29 사용자 결정)
+       1. manana 목록에서 제목 키가 겹치는 곡 → pickKyCandidates 최대 3개
+       2. 없으면 YouTube @KARAOKEKY 채널 검색 결과 영상 5개(KY_YOUTUBE_RESULTS)의 번호  # crawling/youtubeKySearch.ts
+     └─ 후보마다 checkKYNumber()  # crawling/isValidKYExistNumber.ts — kysing.kr에서 번호 확인
+          └─ validateSongMatch()  # 규칙 1차 판정(songMatchPrecheck) → 애매하면 OpenAI gpt-6-luna
+     └─ featCreditsDiffer()       # 일치여도 feat. 참여 가수가 다르면 다른 반주 버전이라 제외
   └─ decideCrawlAction()          # utils/kyBatch.ts — success / fail / skip
   └─ success: updateSongKyNumDB() → decideSaveAction()
        ok        → deleteInvalidKYSongDB()
@@ -108,7 +113,10 @@ crawlYoutubeVerify.ts (pnpm ky-verify)
 - 대상 선정은 `apps/web/ky-invalid-retry.sql`의 DB 함수가 한다. 테이블을 통째로 받아 메모리에서 거르면
   PostgREST 1,000행 제한에 잘린다(실패·검증 목록이 각 4만 행). 함수 실행 권한은 service_role뿐이다.
 - 재시도: `invalid_ky_songs`의 곡은 **생성 90일 이내 + 마지막 시도 7일 경과 + 시도 5회 미만**일 때만 다시 돈다.
-- 환경변수: `KY_CRAWL_LIMIT`(기본 500), `KY_VERIFY_LIMIT`(1000), `KY_RECENT_DAYS`(90), `KY_RETRY_DAYS`(7), `KY_MAX_TRIES`(5).
+- 환경변수: `KY_CRAWL_LIMIT`(기본 500), `KY_VERIFY_LIMIT`(1000), `KY_RECENT_DAYS`(90), `KY_RETRY_DAYS`(7), `KY_MAX_TRIES`(5),
+  `KY_YOUTUBE_RESULTS`(5), `KY_CRAWL_MAX_MINUTES`(50 — 후보마다 kysing을 열어 대상이 많으면 60분 제한을 넘는다. 남은 곡은 기록 없이 다음 주로).
+- **금영 사이트 제목 검색은 쓰지 않는다**(2026-12-29 사용자 결정). kysing.kr은 번호 확인에만 쓴다.
+- manana 목록은 금영 신곡 반영이 두 달쯤 늦다(2026-12-29 기준 최신 2026-11-01). 신곡은 YouTube 단계가 찾는다.
 - **번호 중복(23505, `songs_num_ky_key`)은 실패다.** 그 번호를 다른 곡이 이미 가졌으니 이 곡의 번호가 아니다(대개 AI 오판정).
   DB 오류로 두면 실패 목록에 들어가지 않아 같은 곡이 **매일** 검색·AI 판정·저장 실패를 반복한다. 다른 DB 오류는 기록하지 않는다.
 - **보이지 않는 문자는 검색·비교 전에 지운다**(`utils/normalizeInvisible.ts`). TJ 제목·가수에 U+200B(폭 없는 공백)·U+FE0F(이체자 선택자)
@@ -122,8 +130,8 @@ crawlYoutubeVerify.ts (pnpm ky-verify)
 backfillKyByManana.ts
   └─ fetchTjChart(장르, 기간)          # 기본: 어제까지 28일, 12개 장르 100위 안
   └─ getSongsByNumTjDB() → num_ky 빈 곡만, 순위 높은 순
-  └─ findKyNumberByManana()           # crawling/kyMananaBackfill.ts
-       └─ manana 금영 제목 검색        # 검색어는 괄호 앞 제목(buildMananaQuery)
+  └─ findKyNumber()                   # crawling/kyNumberFinder.ts (YouTube 없이)
+       └─ manana 금영 전체 목록에서 제목 키로 찾기   # utils/kyCatalog.ts
        └─ pickKyCandidates()          # utils/kyMananaCandidates.ts — 규칙 일치 → 제목 같음 → 가수 같음 순, 최대 3개
        └─ getSongsByNumKyDB()         # 이미 다른 곡이 가진 번호는 건너뜀
        └─ checkKYNumber()             # ky-youtube와 같은 kysing 확인 + 규칙/AI 판정
@@ -131,15 +139,41 @@ backfillKyByManana.ts
   └─ out/ky-manana/<기간>.tsv          # 결과·후보별 확인 기록
 ```
 
-- 왜 따로 있나: ky-youtube는 YouTube 채널 검색의 **첫 영상**만 본다. 유명한 옛 곡은 다른 가수 버전이 먼저 나와
+- 왜 따로 있나: 예전 ky-youtube는 YouTube 채널 검색의 **첫 영상**만 봤다(지금은 manana → 영상 5개). 유명한 옛 곡은 다른 가수 버전이 먼저 나와
   (Creep → 로이킴, Let It Go → 효린) 실패로 남고, 실패곡은 생성 90일 이내만 재시도라 다시 돌지 않는다.
 - manana는 비공식이라 **후보 출처일 뿐**이다. 예전 `findKYByOpen`처럼 manana 결과를 바로 저장하지 않는다.
 - **feat. 참여 가수가 다르면 저장하지 않는다.** 규칙 판정은 feat 꼬리를 지우고 비교해 리믹스·솔로판을 같은 곡으로 본다
-  (Despacito ↔ "Feat.Daddy Yankee,Justin Bieber", Lay Me Down ↔ John Legend 빠진 판). 규칙 판정은 ky-youtube·ky-verify와 함께 쓰므로 백필에서만 막는다.
+  (Despacito ↔ "Feat.Daddy Yankee,Justin Bieber", Lay Me Down ↔ John Legend 빠진 판). 규칙 판정은 ky-verify와 함께 쓰므로 번호 찾기(findKyNumber — ky-youtube·ky-manana·ky-audit)에서만 막는다.
 - `OPENAI_API_KEY`가 없으면 규칙으로 확정되지 않는 후보는 오류로 남고 저장하지 않는다.
 - 실행은 Actions `ky_manana_backfill.yml`(수동, 기본 미리보기, 결과 TSV는 아티팩트 30일). 미리보기를 보고 `apply`를 켜 다시 돌린다.
 - kysing.kr 첫 요청은 쿠키 검사 페이지(HTTP 403)가 잡혀 `fetchKySong`이 오류면 한 번 더 연다(ky-youtube·ky-verify도 같은 함수).
 - 환경변수: `KY_MANANA_APPLY`, `KY_MANANA_FROM`/`KY_MANANA_TO`, `KY_MANANA_GENRES`, `KY_MANANA_TOP`(100), `KY_MANANA_LIMIT`(300), `KY_MANANA_OUT_DIR`.
+
+**전체 곡 금영 번호 1회 점검** (`pnpm ky-audit`, 수동 `ky_audit.yml`)
+
+```
+auditKyNumbers.ts
+  1단계 (약 3분, 네트워크는 목록·DB 조회뿐)
+  └─ fetchKyCatalog() + getAllSongsForKyAuditDB()   # songs 전체를 1,000행씩
+  └─ planKyAudit()                                   # utils/kyAuditPlan.ts (순수 함수)
+       번호 있음: verified_rule(규칙으로 일치, 끝) / suspect(애매) / not_in_catalog(manana에 없는 번호)
+       번호 없음: candidate(후보 있음) / no_candidate(끝)
+  └─ out/ky-audit/plan-summary.json                  # 집계와 2단계 예상 시간
+  2단계 (오래 걸림, kysing 페이지당 약 4초, 동시 2)
+  └─ suspect·not_in_catalog → checkKYNumber()        # 맞음이면 apply 때 verify_ky_songs 기록. 틀림은 리포트만(지우지 않음)
+  └─ candidate → findKyNumber() (YouTube 없이)        # 확인되면 apply 때 songs.num_ky 저장
+  └─ out/ky-audit/results.tsv, done.txt             # done.txt에 있는 곡은 다음 실행이 건너뛴다
+```
+
+- **규칙으로 일치한 번호는 kysing을 다시 열지 않는다.** manana 목록은 금영 자체 데이터를 옮긴 것이라, 제목·가수가 규칙으로 같으면 확인 끝이다.
+  그래야 8만 곡이 며칠이 아니라 몇 시간에 끝난다. 애매한 곡만 kysing(공식)과 AI가 본다.
+- manana는 가수 이름을 표시 폭에서 잘라 보낸다("이찬원" → "이찬", "Lewis Capaldi" → "Lewis Capald", 점이 없을 때도 있음).
+  `untruncateMananaSong`이 TJ 주 가수(괄호·feat 뗀 것)로 시작하면 TJ 이름으로 본다. kysing 값은 잘리지 않는다.
+- 2026-12 인기곡 544곡 표본: 규칙 일치 346, 애매 29, 목록에 없는 번호 13, 후보 있음 131, 후보 없음 25. 애매한 곡은 대부분
+  한글·영문 표기 차이(데이식스 ↔ DAY6)이고 kysing은 "DAY6(데이식스)"처럼 병기해 규칙으로 풀린다.
+- **틀린 기존 번호는 지우지 않는다.** 결과의 "틀림 의심"을 사람이 보고 정한다(ky-verify의 자동 삭제와 다르다).
+- 이어 하기: Actions 캐시(`ky-audit-<preview|apply>-*`)에 `out/ky-audit/`을 저장한다. 미리보기와 저장은 캐시가 따로다. 캐시는 7일 쓰지 않으면 지워진다.
+- 환경변수: `KY_AUDIT_APPLY`, `KY_AUDIT_PLAN_ONLY`, `KY_AUDIT_KINDS`, `KY_AUDIT_MAX_MINUTES`(330), `KY_AUDIT_LIMIT`, `KY_AUDIT_CONCURRENCY`(2, 최대 4), `KY_AUDIT_OUT_DIR`.
 
 **곡 일치 판정** (이슈 `20261217-2353` 2단계)
 
@@ -406,12 +440,13 @@ publishInstagramToBuffer.ts (pnpm ig-publish)
 | `crawl_tj_all_number.yml`      | 없음 (수동 전용) | 없음 (수동 전용) | 360분    | `pnpm tj-all-number` (1만 단위 10구간 matrix)            |
 | `song_images.yml`              | 없음 (수동 전용) | 없음 (수동 전용) | 90분     | `pnpm song-images` (기본 드라이런, `apply` 체크 시 저장) |
 | `ky_manana_backfill.yml`       | 없음 (수동 전용) | 없음 (수동 전용) | 150분    | `pnpm ky-manana` (기본 미리보기, `apply` 체크 시 저장)   |
+| `ky_audit.yml`                 | 없음 (수동 전용) | 없음 (수동 전용) | 355분    | `pnpm ky-audit` (기본 미리보기, 캐시로 이어 하기)        |
 
 모든 워크플로우는 `workflow_dispatch`(수동)로도 실행할 수 있다.
 
 - **예약 시각은 정각을 피한다.** 정각 예약은 GitHub 쪽 혼잡으로 몇 시간씩 늦게 시작하는 일이 잦다(2026-12 실측 4~8시간). 새 워크플로도 17·23·37·43분처럼 겹치지 않는 분을 고른다.
 - **공통 설정은 composite action `.github/actions/setup-crawling`이다.** 체크아웃 다음에 이 액션 하나로 pnpm·Node 22(pnpm 캐시)·의존성 설치·`.env` 작성을 한다. 설치는 `pnpm install --frozen-lockfile --filter '@repo/crawling...'`라 crawling과 `@repo/constants`만 받는다(Next.js 등 웹앱 의존성 제외). 비밀값은 `with:` 입력으로 넘긴다.
-- **Puppeteer Chrome은 `puppeteer: "true"`인 워크플로만 받는다** — 지금은 `update_ky_youtube`·`verify_ky_youtube`·`ky_manana_backfill`뿐이다(`crawlYoutube*.ts`·`backfillKyByManana.ts` → `crawling/isValidKYExistNumber.ts`). 나머지는 `PUPPETEER_SKIP_DOWNLOAD=true`로 건너뛴다. 새 스크립트가 Puppeteer를 쓰면 그 워크플로에서 입력을 켠다.
+- **Puppeteer Chrome은 `puppeteer: "true"`인 워크플로만 받는다** — 지금은 `update_ky_youtube`·`verify_ky_youtube`·`ky_manana_backfill`·`ky_audit`뿐이다(`crawlYoutube*.ts`·`backfillKyByManana.ts`·`auditKyNumbers.ts` → `crawling/isValidKYExistNumber.ts`). 나머지는 `PUPPETEER_SKIP_DOWNLOAD=true`로 건너뛴다. 새 스크립트가 Puppeteer를 쓰면 그 워크플로에서 입력을 켠다.
 - pnpm 버전은 루트 `packageManager`(9.0.0)가 아니라 pnpm 9 최신판이다. 9.0.0은 lockfile이 최신이면 `--filter`를 무시하고 전체를 설치한다. 자세한 이유는 액션 파일 주석에 있다.
 - 모든 워크플로는 `permissions: contents: read`(push하지 않는다), `concurrency: ${{ github.workflow }}`(겹치면 대기, 취소 안 함), `timeout-minutes`를 둔다.
 
