@@ -88,6 +88,8 @@ export interface FindKyDeps {
   planned: ReadonlyMap<string, string>;
   /** 2단계 후보. 없으면 manana만 본다(차트 백필·전체 점검). */
   youtube?: (target: KyFinderTarget) => Promise<KyYoutubeCandidates>;
+  /** 후보에서 아예 뺄 번호. 틀린 것으로 확인된 이 곡의 옛 번호를 다시 고르지 않게 한다(ky-fix). */
+  exclude?: ReadonlySet<string>;
 }
 
 type CheckRun =
@@ -185,7 +187,8 @@ export const findKyNumber = async (
 ): Promise<KyFindOutcome> => {
   const checks: KyCandidateCheck[] = [];
 
-  const fromManana = mananaCandidates(deps.catalog, target);
+  const excluded = (no: string) => deps.exclude?.has(no) ?? false;
+  const fromManana = mananaCandidates(deps.catalog, target).filter(c => !excluded(c.no));
   const mananaRun = await checkCandidates(target, fromManana, deps, checks);
   if (mananaRun.status === 'save') return mananaRun.outcome;
 
@@ -200,7 +203,7 @@ export const findKyNumber = async (
       const fromYoutube = freshYoutubeCandidates(
         youtube.numbers,
         new Set(fromManana.map(c => c.no)),
-      );
+      ).filter(c => !excluded(c.no));
       sawCandidate ||= fromYoutube.length > 0;
       const youtubeRun = await checkCandidates(target, fromYoutube, deps, checks);
       if (youtubeRun.status === 'save') return youtubeRun.outcome;

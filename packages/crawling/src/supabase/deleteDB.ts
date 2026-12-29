@@ -47,3 +47,16 @@ export async function deleteInvalidKYSongDB(id: string): Promise<boolean> {
   }
   return true;
 }
+
+/** 번호를 비운 곡을 검증 완료 목록에서 뺀다. 나중에 새 번호가 들어오면 ky-verify가 다시 확인하게 하려는 것. */
+export async function deleteVerifyKySongDB(id: string): Promise<boolean> {
+  const supabase = getClient();
+
+  const { error } = await supabase.from('verify_ky_songs').delete().eq('id', id);
+
+  if (error) {
+    console.error('deleteVerifyKySongDB error:', id, error);
+    return false;
+  }
+  return true;
+}

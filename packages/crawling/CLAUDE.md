@@ -13,6 +13,7 @@ pnpm ky-youtube        # 빈 KY 번호 수집: manana 금영 목록 → 없으�
 pnpm ky-verify         # 기존 KY 번호의 실제 존재 여부 재검증 (체크포인트 지원)
 pnpm ky-update         # ky-youtube + ky-verify 병렬 실행
 pnpm ky-audit          # songs 전체 KY 번호 1회 점검 (있으면 검증, 없으면 찾기, 기본 미리보기, 이어 하기)
+pnpm ky-fix            # 점검의 "틀림 의심" 번호 고치기 (KY_FIX_STEP=plan 기본 | apply | revert)
 pnpm ky-manana         # TJ 차트에 오른 곡의 빈 금영 번호를 manana 후보 + kysing 확인으로 채움 (기본 미리보기, KY_MANANA_APPLY=true로 저장)
 pnpm recent-tj         # TJ 월별 신곡 API로 최신곡 수집 (RECENT_TJ_SEARCH_YM, RECENT_TJ_DRY_RUN=true)
 pnpm tj-all-number     # TJ 번호 구간 전수 크롤링 (START_NUMBER~END_NUMBER, 누락 신곡 복구용)
@@ -171,9 +172,35 @@ auditKyNumbers.ts
   `untruncateMananaSong`이 TJ 주 가수(괄호·feat 뗀 것)로 시작하면 TJ 이름으로 본다. kysing 값은 잘리지 않는다.
 - 2026-12 인기곡 544곡 표본: 규칙 일치 346, 애매 29, 목록에 없는 번호 13, 후보 있음 131, 후보 없음 25. 애매한 곡은 대부분
   한글·영문 표기 차이(데이식스 ↔ DAY6)이고 kysing은 "DAY6(데이식스)"처럼 병기해 규칙으로 풀린다.
-- **틀린 기존 번호는 지우지 않는다.** 결과의 "틀림 의심"을 사람이 보고 정한다(ky-verify의 자동 삭제와 다르다).
+- **틀린 기존 번호는 점검이 지우지 않는다.** 고치기는 `pnpm ky-fix`(아래)를 따로 켜야 한다(ky-verify의 자동 삭제와 다르다).
 - 이어 하기: Actions 캐시(`ky-audit-<preview|apply>-*`)에 `out/ky-audit/`을 저장한다. 미리보기와 저장은 캐시가 따로다. 캐시는 7일 쓰지 않으면 지워진다.
 - 환경변수: `KY_AUDIT_APPLY`, `KY_AUDIT_PLAN_ONLY`, `KY_AUDIT_KINDS`, `KY_AUDIT_MAX_MINUTES`(330), `KY_AUDIT_LIMIT`, `KY_AUDIT_CONCURRENCY`(2, 최대 4), `KY_AUDIT_OUT_DIR`.
+
+**틀린 기존 번호 고치기** (`pnpm ky-fix`, 수동 `ky_fix.yml`)
+
+```
+fixKyNumbers.ts
+  plan (기본, DB 안 바뀜)
+  └─ out/ky-audit/results.tsv의 "틀림 의심" → pickAuditMismatches()   # utils/kyFixPlan.ts
+  └─ findKyNumber(manana → YouTube, exclude=틀린 옛 번호)
+       찾음 → 교체 / 후보 없음·모두 탈락 → 비움 / 확인 실패 → 보류(다음 plan이 다시 봄)
+  └─ out/ky-fix/fix-plan.tsv                     # 사람이 보고 apply를 정한다
+  apply (DB 수정)
+  └─ DB 값 다시 읽기 → planKyFix()               # 점검 때 번호와 다르면 손대지 않음
+  └─ 1. 바꿀·비울 곡의 옛 번호를 모두 null → 2. 새 번호 넣기   # num_ky unique라 뒤바뀐 번호는 이 순서여야 한다
+  └─ DB 작업마다 out/ky-fix/fix-log.tsv에 옛 번호·바꾼 뒤 번호
+  └─ 교체한 곡 → verify_ky_songs / 비운 곡 → invalid_ky_songs 기록 + verify_ky_songs에서 뺌
+  revert (DB 수정)
+  └─ fix-log.tsv → planKyRevert()                 # 지금 값이 수정 때 넣은 값인 곡만 옛 번호로
+```
+
+- 새 번호를 **계획 밖의 곡**이 가지고 있으면 보류한다. 보류가 되면 그 곡의 옛 번호가 안 비워지므로, 그 번호를 받으려던 곡도 보류로 번진다(고정점까지 반복).
+- plan은 틀림 의심 곡끼리 가진 번호를 "풀릴 수 있는 번호"로 보고 후보로 확인한다(뒤바뀐 번호를 찾기 위해). 실제로 풀리는지는 apply가 정한다.
+- **비운 곡에 매주 크롤링이 같은 번호를 다시 넣지 않는 이유**: 매주 크롤링도 kysing에서 같은 곡으로 확인된 번호만 저장하고, 비운 곡은 invalid_ky_songs에 들어가
+  생성 90일이 지난 곡은 다시 대상이 되지 않는다. 쌍(곡, 틀린 번호)을 따로 기억하는 표는 없다 — AI 판정이 뒤집히는 것까지 막으려면 스키마가 필요하다.
+- 되돌리기는 `num_ky`만 되돌린다(invalid·verify 기록은 그대로).
+- Actions: 세 단계가 캐시 `ky-fix-*`로 파일을 이어 받는다. 점검 결과는 `ky-audit-<preview|apply>-*` 캐시에서 읽기만 한다. `fix-log.tsv`는 아티팩트로 90일 남는다.
+- 환경변수: `KY_FIX_STEP`, `KY_FIX_SKIP_IDS`(apply에서 뺄 곡 id), `KY_FIX_MAX_MINUTES`(120), `KY_FIX_AUDIT_DIR`, `KY_FIX_OUT_DIR`, `KY_YOUTUBE_RESULTS`.
 
 **곡 일치 판정** (이슈 `20261217-2353` 2단계)
 
@@ -443,12 +470,13 @@ publishInstagramToBuffer.ts (pnpm ig-publish)
 | `song_images.yml`              | 없음 (수동 전용) | 없음 (수동 전용) | 90분     | `pnpm song-images` (기본 드라이런, `apply` 체크 시 저장) |
 | `ky_manana_backfill.yml`       | 없음 (수동 전용) | 없음 (수동 전용) | 150분    | `pnpm ky-manana` (기본 미리보기, `apply` 체크 시 저장)   |
 | `ky_audit.yml`                 | 없음 (수동 전용) | 없음 (수동 전용) | 355분    | `pnpm ky-audit` (기본 미리보기, 캐시로 이어 하기)        |
+| `ky_fix.yml`                   | 없음 (수동 전용) | 없음 (수동 전용) | 150분    | `pnpm ky-fix` (기본 plan, apply·revert는 직접 골라야 함) |
 
 모든 워크플로우는 `workflow_dispatch`(수동)로도 실행할 수 있다.
 
 - **예약 시각은 정각을 피한다.** 정각 예약은 GitHub 쪽 혼잡으로 몇 시간씩 늦게 시작하는 일이 잦다(2026-12 실측 4~8시간). 새 워크플로도 17·23·37·43분처럼 겹치지 않는 분을 고른다.
 - **공통 설정은 composite action `.github/actions/setup-crawling`이다.** 체크아웃 다음에 이 액션 하나로 pnpm·Node 22(pnpm 캐시)·의존성 설치·`.env` 작성을 한다. 설치는 `pnpm install --frozen-lockfile --filter '@repo/crawling...'`라 crawling과 `@repo/constants`만 받는다(Next.js 등 웹앱 의존성 제외). 비밀값은 `with:` 입력으로 넘긴다.
-- **Puppeteer Chrome은 `puppeteer: "true"`인 워크플로만 받는다** — 지금은 `update_ky_youtube`·`verify_ky_youtube`·`ky_manana_backfill`·`ky_audit`뿐이다(`crawlYoutube*.ts`·`backfillKyByManana.ts`·`auditKyNumbers.ts` → `crawling/isValidKYExistNumber.ts`). 나머지는 `PUPPETEER_SKIP_DOWNLOAD=true`로 건너뛴다. 새 스크립트가 Puppeteer를 쓰면 그 워크플로에서 입력을 켠다.
+- **Puppeteer Chrome은 `puppeteer: "true"`인 워크플로만 받는다** — 지금은 `update_ky_youtube`·`verify_ky_youtube`·`ky_manana_backfill`·`ky_audit`·`ky_fix`(plan만)뿐이다(`crawlYoutube*.ts`·`backfillKyByManana.ts`·`auditKyNumbers.ts`·`fixKyNumbers.ts` → `crawling/isValidKYExistNumber.ts`). 나머지는 `PUPPETEER_SKIP_DOWNLOAD=true`로 건너뛴다. 새 스크립트가 Puppeteer를 쓰면 그 워크플로에서 입력을 켠다.
 - pnpm 버전은 루트 `packageManager`(9.0.0)가 아니라 pnpm 9 최신판이다. 9.0.0은 lockfile이 최신이면 `--filter`를 무시하고 전체를 설치한다. 자세한 이유는 액션 파일 주석에 있다.
 - 모든 워크플로는 `permissions: contents: read`(push하지 않는다), `concurrency: ${{ github.workflow }}`(겹치면 대기, 취소 안 함), `timeout-minutes`를 둔다.
 
