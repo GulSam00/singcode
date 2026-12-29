@@ -1,5 +1,6 @@
 import { artistAlias } from '@repo/constants';
 
+import { matchesRomanizedName } from './hangulRomanize';
 import { normalizeInvisible } from './normalizeInvisible';
 import { compareArtists, compareTitles } from './songMatchPrecheck';
 
@@ -35,6 +36,8 @@ export type DeezerCoverResult =
   | { status: 'match'; track: DeezerTrack; coverUrl: string; albumId: string }
   | { status: 'no_result' }
   | { status: 'title_mismatch'; closest: DeezerTrack }
+  /** 제목은 맞지만 MR·리믹스·노래방 음원뿐이었다 */
+  | { status: 'other_version'; closest: DeezerTrack }
   | { status: 'artist_mismatch'; closest: DeezerTrack }
   | { status: 'no_cover'; track: DeezerTrack };
 
@@ -137,8 +140,36 @@ const titleMatches = (song: CoverTargetSong, track: DeezerTrack) => {
   );
 };
 
+/**
+ * 가수 확인. 표기가 같거나(별칭 포함) 한글 이름이 Deezer의 로마자 이름으로 읽히면 같은 가수로 본다
+ * (스탠딩에그 ↔ Standing Egg). 로마자 비교는 느슨해서 제목이 이미 맞은 트랙에만 쓴다.
+ */
 const artistMatches = (accepted: string[], track: DeezerTrack) =>
-  accepted.some(name => compareArtists(name, track.artist.name) === 'equal');
+  accepted.some(
+    name =>
+      compareArtists(name, track.artist.name) === 'equal' ||
+      matchesRomanizedName(stripBrackets(name), track.artist.name),
+  );
+
+const stripBrackets = (text: string) =>
+  normalizeInvisible(text)
+    .replace(/[([{].*?[)\]}]/g, ' ')
+    .trim();
+
+// 괄호 속 버전 표기. 원곡 표지 대신 MR·리믹스·노래방 음원 표지를 받지 않으려고 본다.
+const VERSION_MARKER =
+  /\b(mr|inst\.?|instrumental|karaoke|remix|live|acoustic|sped up|slowed|ver\.?|version|in the style of)\b|반주|노래방|라이브|리믹스|버전/i;
+
+const versionMarkers = (title: string) =>
+  [...normalizeInvisible(title).matchAll(/[([{]([^)\]}]*)[)\]}]/g)]
+    .map(m => m[1])
+    .filter(inner => VERSION_MARKER.test(inner));
+
+/** 트랙 제목·앨범명에 버전 표기가 있는데 곡 제목에는 없으면 다른 음원이다 */
+const isOtherVersion = (song: CoverTargetSong, track: DeezerTrack) => {
+  if (versionMarkers(song.title).length > 0) return false;
+  return versionMarkers(track.title).length > 0 || versionMarkers(track.album.title).length > 0;
+};
 
 /**
  * 후보 트랙 중 제목·가수가 모두 맞는 첫 트랙의 표지를 고른다(검색 결과는 인기순이라 정품이 앞에 온다).
@@ -148,8 +179,11 @@ export function pickDeezerCover(song: CoverTargetSong, tracks: DeezerTrack[]): D
   if (tracks.length === 0) return { status: 'no_result' };
 
   const accepted = acceptedArtistNames(song);
-  const titleOk = tracks.filter(track => titleMatches(song, track));
-  if (titleOk.length === 0) return { status: 'title_mismatch', closest: tracks[0] };
+  const sameTitle = tracks.filter(track => titleMatches(song, track));
+  if (sameTitle.length === 0) return { status: 'title_mismatch', closest: tracks[0] };
+
+  const titleOk = sameTitle.filter(track => !isOtherVersion(song, track));
+  if (titleOk.length === 0) return { status: 'other_version', closest: sameTitle[0] };
 
   const both = titleOk.filter(track => artistMatches(accepted, track));
   if (both.length === 0) return { status: 'artist_mismatch', closest: titleOk[0] };

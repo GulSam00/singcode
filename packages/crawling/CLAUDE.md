@@ -235,7 +235,9 @@ backfillSongImages.ts (pnpm song-images)
   `current`는 recent-tj와 같은 기본 월이다. 이미 이미지가 붙은 곡은 건너뛰므로, 가수 사진이 붙은 곡에 나중에 표지가 생겨도 바꾸지 않는다.
 - 과거분(2014~)은 2026-12-27에 `song_images.yml`로 모두 채웠다(11,421장, 12,765곡).
 - **Deezer(2순위, 드라이런 단계)**: `pnpm song-images-deezer`가 표지 없는 신곡과 금영 곡 표본을 Deezer 트랙 검색으로 찾아 매칭률을 센다(`utils/deezerCover.ts`).
-  제목 `equal`/`alt` + 가수 `equal`(artist_ko·`artistAlias` 별칭 포함)일 때만 받는다. 저장은 아직 없다 — "못 찾음" 재시도 기록용 스키마와 함께 붙인다.
+  제목 `equal`/`alt` + 가수 `equal`(artist_ko·`artistAlias` 별칭 포함)일 때만 받는다.
+  Deezer는 한국 가수를 로마자로 등록해서(스탠딩에그 ↔ Standing Egg), 한글 음절만으로 된 가수명은 `utils/hangulRomanize.ts`가 음절별 표기 후보로 한 번 더 비교한다.
+  곡 제목에 없는 버전 표기(MR·Inst·Karaoke·Remix·Live 등)가 트랙 제목이나 앨범명 괄호 속에 있으면 다른 음원(`other_version`)으로 뺀다. 저장은 아직 없다 — "못 찾음" 재시도 기록용 스키마와 함께 붙인다.
   `song_images.yml`을 `source=deezer`로 수동 실행하면 Actions에서 돈다.
 - 삭제는 `pnpm song-images-purge`로 Storage 파일 → `image_assets` 순으로 한다(`song_images`는 cascade). SQL로 행만 지우면 파일이 고아로 남는다.
 
