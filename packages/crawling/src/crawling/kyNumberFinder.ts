@@ -2,10 +2,14 @@ import { Page } from 'puppeteer';
 
 import type { KyNumberCheckResult } from '../types';
 import { type KyCatalog, lookupKyByTitle } from '../utils/kyCatalog';
-import { featCreditsDiffer, pickKyCandidates } from '../utils/kyMananaCandidates';
+import {
+  featCreditsDiffer,
+  pickKyCandidates,
+  untruncateMananaSong,
+} from '../utils/kyMananaCandidates';
 import type { AiJudge } from '../utils/validateSongMatch';
 
-import { checkKYNumber } from './isValidKYExistNumber';
+import { type KySongLookup, fetchKySong, judgeKyLookup } from './isValidKYExistNumber';
 
 /**
  * 빈 금영 번호 하나를 찾는다. DB에는 쓰지 않는다(저장은 호출부가 한다).
@@ -88,6 +92,11 @@ export interface FindKyDeps {
   planned: ReadonlyMap<string, string>;
   /** 2단계 후보. 없으면 manana만 본다(차트 백필·전체 점검). */
   youtube?: (target: KyFinderTarget) => Promise<KyYoutubeCandidates>;
+  /**
+   * 번호 → 금영 쪽 제목·가수. 없으면 kysing 번호 페이지를 연다(매주 크롤링 기본).
+   * 전체 점검은 kysing 차단 때문에 manana 목록 값을 넘긴다(2026-12-30 사용자 결정).
+   */
+  lookupKy?: (numKy: string, target: KyFinderTarget) => Promise<KySongLookup>;
   /** 후보에서 아예 뺄 번호. 틀린 것으로 확인된 이 곡의 옛 번호를 다시 고르지 않게 한다(ky-fix). */
   exclude?: ReadonlySet<string>;
 }
@@ -120,13 +129,10 @@ const checkCandidates = async (
       continue;
     }
 
-    const check = await checkKYNumber(
-      deps.page,
-      candidate.no,
-      target.title,
-      target.artist,
-      deps.judge,
-    );
+    const lookup = deps.lookupKy
+      ? await deps.lookupKy(candidate.no, target)
+      : await fetchKySong(deps.page, candidate.no);
+    const check = await judgeKyLookup(lookup, target.title, target.artist, deps.judge);
 
     if (
       check.status === 'match' &&
@@ -239,3 +245,18 @@ export const describeChecks = (checks: readonly KyCandidateCheck[]): string =>
       }
     })
     .join(' | ');
+
+/**
+ * manana 목록에서 번호의 금영 제목·가수를 읽는다(kysing 대신). 목록에 없으면 not_found.
+ * manana는 가수를 잘라 보내므로 TJ 이름으로 시작하면 TJ 이름으로 되살린다(untruncateMananaSong). 순수 함수.
+ */
+export const mananaLookup = (
+  catalog: KyCatalog,
+  numKy: string,
+  target: Pick<KyFinderTarget, 'title' | 'artist'>,
+): KySongLookup => {
+  const entry = catalog.byNumber.get(numKy);
+  if (!entry) return { status: 'not_found' };
+  const ky = untruncateMananaSong(target, entry);
+  return { status: 'found', title: ky.title, artist: ky.singer };
+};

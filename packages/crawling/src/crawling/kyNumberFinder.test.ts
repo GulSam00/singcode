@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildKyCatalog } from '../utils/kyCatalog';
 
-import { freshYoutubeCandidates, mananaCandidates } from './kyNumberFinder';
+import { freshYoutubeCandidates, mananaCandidates, mananaLookup } from './kyNumberFinder';
 
 describe('mananaCandidates', () => {
   it('목록에서 고른 후보를 manana 출처로 표시한다', () => {
@@ -23,5 +23,23 @@ describe('freshYoutubeCandidates', () => {
       { no: '58822', source: 'youtube' },
       { no: '93081', source: 'youtube' },
     ]);
+  });
+});
+
+describe('mananaLookup', () => {
+  const catalog = buildKyCatalog([{ no: '91234', title: '어떤 노래', singer: '이찬' }]);
+
+  it('목록의 제목·가수를 돌려주고, 잘린 가수는 TJ 이름으로 되살린다', () => {
+    expect(mananaLookup(catalog, '91234', { title: '어떤 노래', artist: '이찬원' })).toEqual({
+      status: 'found',
+      title: '어떤 노래',
+      artist: '이찬원',
+    });
+  });
+
+  it('목록에 없는 번호는 not_found', () => {
+    expect(mananaLookup(catalog, '1', { title: 'x', artist: 'y' })).toEqual({
+      status: 'not_found',
+    });
   });
 });

@@ -31,6 +31,15 @@ on:
         description: "동시에 여는 kysing 페이지 수 (1~4). 금영 사이트 부담 때문에 2를 권장"
         required: false
         default: "2"
+      source:
+        description: "금영 쪽 제목·가수를 어디서 읽을지. manana=목록 값으로 판정(kysing 안 감, 기본) / kysing=금영 사이트(분당 몇십 회에서 막힘). manana 목록에 없는 번호는 항상 kysing"
+        type: choice
+        options: [manana, kysing]
+        default: manana
+      kysing_interval_ms:
+        description: "kysing 요청 간격(ms). 2.5초에서도 막혀(2026-12-30) not_in_catalog만 볼 때는 30000 권장"
+        required: false
+        default: "2500"
       fresh:
         description: "체크하면 이전 진행 기록을 무시하고 처음부터 본다"
         type: boolean
@@ -84,6 +93,8 @@ jobs:
           KY_AUDIT_KINDS: ${{ inputs.kinds }}
           KY_AUDIT_MAX_MINUTES: ${{ inputs.max_minutes }}
           KY_AUDIT_CONCURRENCY: ${{ inputs.concurrency }}
+          KY_AUDIT_SOURCE: ${{ inputs.source }}
+          KY_MIN_INTERVAL_MS: ${{ inputs.kysing_interval_ms }}
         run: pnpm run ky-audit
 
       # 실패해도 저장한다. 중간까지 한 진행을 잃지 않기 위해서다.
