@@ -2,6 +2,7 @@ import { STR_TYPE_LABEL } from '../types';
 
 import {
   ALT_TEXT_LIMIT,
+  CAPTION_CLOSING,
   CAPTION_LIMIT,
   MAX_HASHTAGS,
   formatSongLine,
@@ -41,15 +42,11 @@ export function buildChartCaption(manifest: Pick<ChartManifest, 'period' | 'post
   const head = [
     buildChartCaptionHeadline(manifest.period),
     '',
-    `${formatPeriodLabel(manifest.period.from, manifest.period.to)} 노래방 인기곡이에요.`,
-    `장르별 1~${CHART_CAPTION_TOP_N}위를 적었어요. 옆으로 넘기면 1~10위를 볼 수 있어요.`,
+    // 두 줄은 사용자가 직접 정한 문구다(2026-12-30). 6~10위 안내는 넣지 않는다.
+    '지난주 노래방에서는 어떤 노래가 인기였을까요?',
+    `장르별 TOP ${CHART_CAPTION_TOP_N}를 모았어요!`,
   ];
-  const tail = [
-    '',
-    '번호 검색과 부를 곡 저장은 프로필 링크의 싱코드(singcode.kr)에서 할 수 있어요.',
-    '',
-    HASHTAGS.slice(0, MAX_HASHTAGS).join(' '),
-  ];
+  const tail = ['', CAPTION_CLOSING, '', HASHTAGS.slice(0, MAX_HASHTAGS).join(' ')];
   const maxRank = Math.min(
     CHART_CAPTION_TOP_N,
     Math.max(0, ...manifest.posts.map(post => post.songs.length)),
@@ -57,7 +54,7 @@ export function buildChartCaption(manifest: Pick<ChartManifest, 'period' | 'post
 
   const compose = (shownPerGenre: number): string => {
     const sections = manifest.posts.flatMap(post => {
-      // 6위 아래는 이미지에 있다는 걸 머리말에서 이미 알렸으므로 장르마다 "외 N곡"을 붙이지 않는다.
+      // 6위 아래는 이미지에 있다. 장르마다 "외 N곡"을 붙이면 목록이 지저분해져 붙이지 않는다.
       const lines = post.songs.slice(0, shownPerGenre).map(formatChartSongLine);
       return ['', `[${STR_TYPE_LABEL[post.genre]}]`, ...lines];
     });

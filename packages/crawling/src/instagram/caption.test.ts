@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ALT_TEXT_LIMIT,
+  CAPTION_CLOSING,
   CAPTION_LIMIT,
   MAX_HASHTAGS,
+  SONG_GROUP_SIZE,
   buildAltText,
   buildCaption,
   buildCaptionHeadline,
   formatSongLine,
   measureCaption,
+  stripTieIn,
 } from './caption';
 import type { CaptionInput } from './caption';
 import type { InstaSong } from './recentSongPosts';
@@ -111,5 +114,60 @@ describe('buildAltText', () => {
   it('너무 길면 자른다', () => {
     const songs = Array.from({ length: 5 }, (_, i) => song(i, { title: '가'.repeat(400) }));
     expect(buildAltText(input(), songs, 0, 1).length).toBeLessThanOrEqual(ALT_TEXT_LIMIT);
+  });
+});
+
+describe('stripTieIn', () => {
+  it('드라마·애니·OST 설명 괄호만 뺀다', () => {
+    expect(stripTieIn("ベテルギウス(ドラマ'SUPER RICH' OST)")).toBe('ベテルギウス');
+    expect(stripTieIn("恋の前ならえ(札幌大学 '私を変える大学 2016' TV CM)")).toBe('恋の前ならえ');
+    expect(stripTieIn('サムライハート (Some Like it Hot)(銀魂 ED)')).toBe(
+      'サムライハート (Some Like it Hot)',
+    );
+    expect(stripTieIn('Let It Go(Frozen(겨울왕국) OST)')).toBe('Let It Go');
+  });
+
+  it('설명이 아닌 괄호와 괄호가 없는 제목은 그대로 둔다', () => {
+    expect(stripTieIn('金時計')).toBe('金時計');
+    expect(stripTieIn('TakoyakiKZY(Feat.初音ミク)')).toBe('TakoyakiKZY(Feat.初音ミク)');
+    expect(stripTieIn('연애의 조건 (Love Options)')).toBe('연애의 조건 (Love Options)');
+  });
+
+  it('다 지워지면 원문, 닫히지 않은 괄호는 그대로', () => {
+    expect(stripTieIn('(OST)')).toBe('(OST)');
+    expect(stripTieIn('노래(드라마')).toBe('노래(드라마');
+  });
+});
+
+describe('buildCaption 본문', () => {
+  it('한 주 게시물은 "지난주"로 시작하고 맺음말을 붙인다', () => {
+    const caption = buildCaption(input());
+    expect(caption).toContain('지난주 노래방에 신곡 3곡이 새로 들어왔어요.');
+    expect(caption).toContain(CAPTION_CLOSING);
+    expect(caption).not.toContain('12.20–26 동안');
+  });
+
+  it('J-POP 게시물은 곡 줄에서 삽입곡 설명 괄호를 뺀다', () => {
+    const jp = song(1, {
+      title: "ベテルギウス(ドラマ'SUPER RICH' OST)",
+      title_ko: "베텔기우스(드라마 'SUPER RICH' OST)",
+      artist: '優里',
+      artist_ko: '유우리',
+    });
+    const caption = buildCaption(input({ kind: 'jpop', total: 1, slides: [[jp]] }));
+    expect(caption).toContain('지난주 노래방에 J-POP 1곡이 새로 들어왔어요.');
+    expect(caption).toContain('ベテルギウス (베텔기우스) - 優里 (유우리) · TJ 90001');
+    expect(caption).not.toContain('OST');
+  });
+
+  it(`곡 ${SONG_GROUP_SIZE}개마다 빈 줄을 넣는다`, () => {
+    const songs = Array.from({ length: 12 }, (_, i) => song(i + 1));
+    const caption = buildCaption(input({ total: 12, slides: [songs] }));
+    const lines = caption.split('\n');
+    const at = (n: number) => lines.findIndex(line => line.startsWith(`노래${n} `));
+    expect(lines[at(5) + 1]).toBe('');
+    expect(lines[at(6) - 1]).toBe('');
+    expect(lines[at(2) - 1]).not.toBe('');
+    expect(lines[at(10) + 1]).toBe('');
   });
 });
