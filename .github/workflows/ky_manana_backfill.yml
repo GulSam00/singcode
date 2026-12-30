@@ -31,6 +31,10 @@ on:
         description: "한 번에 확인할 최대 곡 수 (곡당 10~30초)"
         required: false
         default: "300"
+      only:
+        description: "TJ:KY 쉼표 목록. 넣으면 이 곡만 보고, kysing 확인 번호가 같을 때만 저장한다(미리보기에서 확인한 목록만 저장할 때)"
+        required: false
+        default: ""
 
 # 이 워크플로는 저장소에 push하지 않는다(DB만 갱신). 읽기 권한이면 충분하다.
 permissions:
@@ -68,6 +72,7 @@ jobs:
           KY_MANANA_GENRES: ${{ inputs.genres }}
           KY_MANANA_TOP: ${{ inputs.top }}
           KY_MANANA_LIMIT: ${{ inputs.limit }}
+          KY_MANANA_ONLY: ${{ inputs.only }}
         run: pnpm run ky-manana
 
       - name: Upload result

@@ -89,3 +89,18 @@ export const createDeadline = (minutes: number, now: () => number = Date.now) =>
   const endsAt = now() + minutes * 60_000;
   return { passed: () => now() >= endsAt };
 };
+
+/** "20422:8008,23396:12345" → TJ 번호 → 허용 KY 번호. 형식이 틀린 항목이 있으면 예외(잘못 저장하느니 멈춘다). */
+export const parseOnlyPairs = (raw: string | undefined): Map<string, string> | null => {
+  if (!raw || raw.trim() === '') return null;
+  const pairs = new Map<string, string>();
+  for (const item of raw
+    .split(',')
+    .map(value => value.trim())
+    .filter(Boolean)) {
+    const match = /^(\d+):(\d+)$/.exec(item);
+    if (!match) throw new Error(`KY_MANANA_ONLY 형식 오류: "${item}" (TJ:KY)`);
+    pairs.set(match[1]!, match[2]!);
+  }
+  return pairs;
+};

@@ -16,7 +16,7 @@ import { deleteInvalidKYSongDB } from '@/supabase/deleteDB';
 import { getSongsByNumTjDB } from '@/supabase/getDB';
 import { updateSongKyNumDB } from '@/supabase/updateDB';
 import { STR_TYPE_LABEL, StrType } from '@/types';
-import { readPositiveIntEnv } from '@/utils/kyBatch';
+import { parseOnlyPairs, readPositiveIntEnv } from '@/utils/kyBatch';
 import { fetchKyCatalog } from '@/utils/kyCatalog';
 import { fetchTjChart } from '@/utils/tjChart';
 
@@ -30,6 +30,8 @@ import { fetchTjChart } from '@/utils/tjChart';
  * 기본은 미리보기다. 저장할 번호를 out/ky-manana/에 TSV로 남기고 DB에는 쓰지 않는다.
  *
  * KY_MANANA_APPLY=true        실제 저장 (service_role 키 필요)
+ * KY_MANANA_ONLY=TJ:KY,TJ:KY  이 TJ 번호 곡만 보고, kysing 확인 결과가 적힌 KY 번호와 같을 때만 저장한다.
+ *                             미리보기에서 사람이 확인한 목록만 저장하려는 용도(다른 곡·다른 번호는 AI가 일치라 해도 저장 안 함).
  * KY_MANANA_FROM, KY_MANANA_TO 차트 기간 YYYY-MM-DD (기본: 어제까지 28일)
  * KY_MANANA_GENRES=pop,jpop   차트 장르(StrType 값, 쉼표 구분). 기본 전체 12종
  * KY_MANANA_TOP=100           장르마다 몇 위까지 볼지
@@ -42,6 +44,8 @@ const DATE_FORMAT = 'yyyy-MM-dd';
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 const APPLY = process.env.KY_MANANA_APPLY === 'true';
+
+const ONLY = parseOnlyPairs(process.env.KY_MANANA_ONLY);
 const TOP = readPositiveIntEnv(process.env.KY_MANANA_TOP, 100);
 const LIMIT = readPositiveIntEnv(process.env.KY_MANANA_LIMIT, 300);
 
@@ -96,10 +100,19 @@ const main = async () => {
   const genres = resolveGenres();
   console.log(
     `[ky-manana] ${APPLY ? '저장' : '미리보기'} / 차트 ${period.from} ~ ${period.to} / ` +
-      `${genres.length}개 장르 ${TOP}위까지`,
+      `${genres.length}개 장르 ${TOP}위까지` +
+      (ONLY ? ` / 허용 목록 ${ONLY.size}곡만` : ''),
   );
 
-  const { bestRank, failedGenres } = await collectChartNumbers(genres, period);
+  // 허용 목록이 있으면 차트를 다시 받지 않고 그 TJ 번호만 본다(순위 0 = 허용 목록).
+  const { bestRank, failedGenres } = ONLY
+    ? {
+        bestRank: new Map(
+          [...ONLY.keys()].map(numTj => [numTj, { rank: 0, genre: genres[0]! }] as const),
+        ),
+        failedGenres: [] as StrType[],
+      }
+    : await collectChartNumbers(genres, period);
   if (bestRank.size === 0) {
     console.error('🔥 차트에서 곡을 하나도 못 받았다.');
     process.exitCode = 1;
@@ -110,6 +123,7 @@ const main = async () => {
   const targets: (KyFinderTarget & { num_tj: string | null; rank: number; genre: StrType })[] =
     dbSongs
       .filter(song => song.num_tj && !song.num_ky)
+      .filter(song => !ONLY || ONLY.has(String(song.num_tj)))
       .map(song => ({ ...song, ...bestRank.get(String(song.num_tj))! }))
       .sort((a, b) => a.rank - b.rank)
       .slice(0, LIMIT);
@@ -142,7 +156,7 @@ const main = async () => {
 
     for (const [i, target] of targets.entries()) {
       console.log(
-        `[${i + 1}/${targets.length}] ${STR_TYPE_LABEL[target.genre]} ${target.rank}위 ` +
+        `[${i + 1}/${targets.length}] ${target.rank === 0 ? '허용 목록' : `${STR_TYPE_LABEL[target.genre]} ${target.rank}위`} ` +
           `${target.title} - ${target.artist} (TJ ${target.num_tj})`,
       );
 
@@ -166,7 +180,10 @@ const main = async () => {
       counts[outcome.status]++;
 
       let saveNote = '';
-      if (outcome.status === 'save') {
+      const allowedKy = ONLY?.get(String(target.num_tj));
+      if (outcome.status === 'save' && ONLY && outcome.numKy !== allowedKy) {
+        saveNote = `허용 목록의 번호(${allowedKy ?? '없음'})와 달라 저장 안 함`;
+      } else if (outcome.status === 'save') {
         planned.set(outcome.numKy, target.id);
         if (APPLY) {
           const saved = await updateSongKyNumDB(target.id, outcome.numKy);
@@ -192,7 +209,7 @@ const main = async () => {
 
       rows.push([
         OUTCOME_LABEL[outcome.status],
-        STR_TYPE_LABEL[target.genre],
+        target.rank === 0 ? '허용 목록' : STR_TYPE_LABEL[target.genre],
         String(target.rank),
         target.num_tj ?? '',
         target.title,

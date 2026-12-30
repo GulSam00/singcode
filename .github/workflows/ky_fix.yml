@@ -13,12 +13,12 @@ on:
   workflow_dispatch:
     inputs:
       step:
-        description: "plan=목록 만들기(DB 안 바뀜) / apply=목록대로 고치기 / revert=고친 것 되돌리기"
+        description: "plan=목록 만들기(DB 안 바뀜) / apply=목록대로 고치기 / revert=고친 것 되돌리기 / fill=점검에서 찾은 빈 번호 저장 / fill-revert=fill 되돌리기"
         type: choice
-        options: [plan, apply, revert]
+        options: [plan, apply, revert, fill, fill-revert]
         default: plan
       audit_source:
-        description: "plan이 읽을 점검 결과 (ky_audit.yml을 미리보기로 돌렸으면 preview, 저장으로 돌렸으면 apply)"
+        description: "plan·fill이 읽을 점검 결과 (ky_audit.yml을 미리보기로 돌렸으면 preview, 저장으로 돌렸으면 apply)"
         type: choice
         options: [preview, apply]
         default: preview
@@ -57,7 +57,7 @@ jobs:
 
       # 점검 결과는 읽기만 한다(저장하지 않음).
       - name: Restore audit results
-        if: ${{ inputs.step == 'plan' }}
+        if: ${{ inputs.step == 'plan' || inputs.step == 'fill' }}
         uses: actions/cache/restore@v4
         with:
           path: packages/crawling/out/ky-audit

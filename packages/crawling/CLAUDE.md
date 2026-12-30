@@ -152,7 +152,8 @@ backfillKyByManana.ts
   (2026-12-29 전체 점검 1회차: 9,369곡 중 8,792곡 429). 결과 표는 서버가 그린 HTML에 있으므로 요청 가로채기로 문서만 받고,
   쿠키 검사 문서(`/cupid.js`)가 오면 그때만 스크립트를 허용해 쿠키를 굽고 다시 연다. 같은 탭의 YouTube 검색은 거르지 않는다.
   모든 탭이 요청 간격 `KY_MIN_INTERVAL_MS`(1000)를 함께 지키고, 429면 30·60·120초(Retry-After 우선) 쉬고 다시 연다.
-- 환경변수: `KY_MANANA_APPLY`, `KY_MANANA_FROM`/`KY_MANANA_TO`, `KY_MANANA_GENRES`, `KY_MANANA_TOP`(100), `KY_MANANA_LIMIT`(300), `KY_MANANA_OUT_DIR`.
+- 미리보기에서 확인한 곡만 저장하려면 `KY_MANANA_ONLY=TJ:KY,…`(워크플로 `only`). 차트를 다시 받지 않고 그 곡만 보며, kysing 확인 번호가 적힌 번호와 같을 때만 저장한다(AI가 새로 일치라고 한 곡·번호는 저장 안 함).
+- 환경변수: `KY_MANANA_APPLY`, `KY_MANANA_ONLY`, `KY_MANANA_FROM`/`KY_MANANA_TO`, `KY_MANANA_GENRES`, `KY_MANANA_TOP`(100), `KY_MANANA_LIMIT`(300), `KY_MANANA_OUT_DIR`.
 
 **전체 곡 금영 번호 1회 점검** (`pnpm ky-audit`, 수동 `ky_audit.yml`)
 
@@ -205,6 +206,9 @@ fixKyNumbers.ts
 - **비운 곡에 매주 크롤링이 같은 번호를 다시 넣지 않는 이유**: 매주 크롤링도 kysing에서 같은 곡으로 확인된 번호만 저장하고, 비운 곡은 invalid_ky_songs에 들어가
   생성 90일이 지난 곡은 다시 대상이 되지 않는다. 쌍(곡, 틀린 번호)을 따로 기억하는 표는 없다 — AI 판정이 뒤집히는 것까지 막으려면 스키마가 필요하다.
 - 되돌리기는 `num_ky`만 되돌린다(invalid·verify 기록은 그대로).
+- **빈 번호 저장은 `KY_FIX_STEP=fill`** 이다. 점검 미리보기 결과의 "저장 예정"(번호 없던 곡)을 kysing을 다시 열지 않고 저장한다(점검 때 확인 끝).
+  저장 직전 DB를 다시 읽어 그 사이 채워진 곡·남이 가진 번호는 건너뛴다(`planKyFill`). 기록 `fill-log.tsv`, 되돌리기 `fill-revert`.
+  점검을 apply로 다시 돌리면 17시간을 또 써야 해서 따로 뒀다. 2026-12-30 사용자 결정: 빈 번호는 점검이 끝나면 자동 저장, 틀린 번호 수정은 목록 확인 뒤.
 - Actions: 세 단계가 캐시 `ky-fix-*`로 파일을 이어 받는다. 점검 결과는 `ky-audit-<preview|apply>-*` 캐시에서 읽기만 한다. `fix-log.tsv`는 아티팩트로 90일 남는다.
 - 환경변수: `KY_FIX_STEP`, `KY_FIX_SKIP_IDS`(apply에서 뺄 곡 id), `KY_FIX_MAX_MINUTES`(120), `KY_FIX_AUDIT_DIR`, `KY_FIX_OUT_DIR`, `KY_YOUTUBE_RESULTS`.
 
