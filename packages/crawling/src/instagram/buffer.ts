@@ -227,28 +227,39 @@ export class BufferClient {
     throw new BufferApiError(`이미지 처리가 5분 안에 끝나지 않았습니다: ${assetId}`);
   }
 
-  /** 채널의 최근 게시물(초안·예약·발행 포함). 같은 게시물을 두 번 올리지 않으려고 본다. */
+  /**
+   * 채널의 최근 게시물(초안·예약·발행 포함). 같은 게시물을 두 번 올리지 않으려고 본다.
+   *
+   * 서버 쪽 status·startDate 필터를 쓰지 않는다. 2026-12-30 실측에서 그 필터로는 방금 만든 초안 4개가
+   * 하나도 돌아오지 않아 중복 판별이 매번 "없음"이 됐다. 채널만 걸러 최근 생성순으로 받고 날짜는 여기서 거른다.
+   */
   async listRecentPosts(
     organizationId: string,
     channelId: string,
     since: Date,
   ): Promise<BufferPostSummary[]> {
-    const { posts } = await this.graphql<{ posts: { edges: { node: BufferPostSummary }[] } }>(
+    const { posts } = await this.graphql<{
+      posts: { edges: { node: BufferPostSummary & { createdAt?: string | null } }[] };
+    }>(
       `query GetRecentPosts($input: PostsInput!) {
-        posts(first: 50, input: $input) { edges { node { id text status dueAt } } }
+        posts(first: 50, input: $input) { edges { node { id text status dueAt createdAt } } }
       }`,
       {
         input: {
           organizationId,
-          filter: {
-            channelIds: [channelId],
-            status: ['draft', 'needs_approval', 'scheduled', 'sending', 'sent'],
-            startDate: since.toISOString(),
-          },
+          filter: { channelIds: [channelId] },
+          sort: [{ field: 'createdAt', direction: 'desc' }],
         },
       },
     );
-    return posts.edges.map(edge => edge.node);
+    return posts.edges
+      .map(edge => edge.node)
+      .filter(post => {
+        // 만든 시각이 없으면(외부에서 올린 게시물 등) 판별에서 빼지 않는다. 같은 첫 줄일 때만 걸리므로 넣어도 안전하다.
+        const created = post.createdAt ? Date.parse(post.createdAt) : NaN;
+        return Number.isNaN(created) || created >= since.getTime();
+      })
+      .map(({ id, text, status, dueAt }) => ({ id, text, status, dueAt }));
   }
 
   /**
