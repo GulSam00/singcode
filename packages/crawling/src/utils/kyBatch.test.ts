@@ -6,6 +6,7 @@ import {
   decideSaveAction,
   decideVerifyAction,
   isWholeRunFailed,
+  parseOnlyPairs,
   readPositiveIntEnv,
 } from './kyBatch';
 
@@ -81,5 +82,25 @@ describe('createDeadline', () => {
     expect(deadline.passed()).toBe(false);
     clock = 60_000;
     expect(deadline.passed()).toBe(true);
+  });
+});
+
+describe('parseOnlyPairs', () => {
+  it('비어 있으면 null(제한 없음)', () => {
+    expect(parseOnlyPairs(undefined)).toBeNull();
+    expect(parseOnlyPairs('  ')).toBeNull();
+  });
+
+  it('TJ:KY 쉼표 목록을 읽는다', () => {
+    expect(parseOnlyPairs('20422:8008, 36180:47944')).toEqual(
+      new Map([
+        ['20422', '8008'],
+        ['36180', '47944'],
+      ]),
+    );
+  });
+
+  it('형식이 틀린 항목이 있으면 멈춘다', () => {
+    expect(() => parseOnlyPairs('20422:8008,abc')).toThrow('KY_MANANA_ONLY 형식 오류');
   });
 });

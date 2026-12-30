@@ -152,7 +152,8 @@ backfillKyByManana.ts
   (2026-12-29 전체 점검 1회차: 9,369곡 중 8,792곡 429). 결과 표는 서버가 그린 HTML에 있으므로 요청 가로채기로 문서만 받고,
   쿠키 검사 문서(`/cupid.js`)가 오면 그때만 스크립트를 허용해 쿠키를 굽고 다시 연다. 같은 탭의 YouTube 검색은 거르지 않는다.
   모든 탭이 요청 간격 `KY_MIN_INTERVAL_MS`(1000)를 함께 지키고, 429면 30·60·120초(Retry-After 우선) 쉬고 다시 연다.
-- 환경변수: `KY_MANANA_APPLY`, `KY_MANANA_FROM`/`KY_MANANA_TO`, `KY_MANANA_GENRES`, `KY_MANANA_TOP`(100), `KY_MANANA_LIMIT`(300), `KY_MANANA_OUT_DIR`.
+- 미리보기에서 확인한 곡만 저장하려면 `KY_MANANA_ONLY=TJ:KY,…`(워크플로 `only`). 차트를 다시 받지 않고 그 곡만 보며, kysing 확인 번호가 적힌 번호와 같을 때만 저장한다(AI가 새로 일치라고 한 곡·번호는 저장 안 함).
+- 환경변수: `KY_MANANA_APPLY`, `KY_MANANA_ONLY`, `KY_MANANA_FROM`/`KY_MANANA_TO`, `KY_MANANA_GENRES`, `KY_MANANA_TOP`(100), `KY_MANANA_LIMIT`(300), `KY_MANANA_OUT_DIR`.
 
 **전체 곡 금영 번호 1회 점검** (`pnpm ky-audit`, 수동 `ky_audit.yml`)
 
