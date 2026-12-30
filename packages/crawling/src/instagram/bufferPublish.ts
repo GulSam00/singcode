@@ -9,15 +9,16 @@ import type { BufferChannel, BufferPostSummary, BufferShareMode } from './buffer
  *   draft    Buffer 초안으로 넣는다. Buffer에서 보고 직접 예약해야 올라간다.
  *   queue    Buffer 게시 시간표의 다음 빈 칸에 예약한다.
  *   now      바로 게시한다.
+ *   check    Buffer를 읽기만 한다. 최근 게시물과 중복 판정 결과를 출력하고 아무것도 만들지 않는다.
  */
-export type PublishMode = 'preview' | 'draft' | 'queue' | 'now';
+export type PublishMode = 'preview' | 'check' | 'draft' | 'queue' | 'now';
 
-export const PUBLISH_MODES: readonly PublishMode[] = ['preview', 'draft', 'queue', 'now'];
+export const PUBLISH_MODES: readonly PublishMode[] = ['preview', 'check', 'draft', 'queue', 'now'];
 
-const SHARE_MODE: Record<
-  Exclude<PublishMode, 'preview'>,
-  { mode: BufferShareMode; saveToDraft: boolean }
-> = {
+/** Buffer에 실제로 게시물을 만드는 모드 */
+type WriteMode = Exclude<PublishMode, 'preview' | 'check'>;
+
+const SHARE_MODE: Record<WriteMode, { mode: BufferShareMode; saveToDraft: boolean }> = {
   draft: { mode: 'addToQueue', saveToDraft: true },
   queue: { mode: 'addToQueue', saveToDraft: false },
   now: { mode: 'shareNow', saveToDraft: false },
@@ -51,7 +52,7 @@ export interface PublishResult {
   headline: string;
   /** 기본 post. 스토리 결과에만 story가 붙는다. */
   type?: 'post' | 'story';
-  status: 'created' | 'skipped_duplicate' | 'preview';
+  status: 'created' | 'skipped_duplicate' | 'preview' | 'check';
   bufferPostId?: string;
   /** Buffer가 정한 게시 시각. 초안이면 비어 있다. */
   dueAt?: string | null;
@@ -86,7 +87,7 @@ export function findDuplicate(
  * - now: 바로 올린다.
  */
 export function planStorySchedule(
-  mode: Exclude<PublishMode, 'preview'>,
+  mode: WriteMode,
   postDueAt: string | null | undefined,
 ): { mode: BufferShareMode; saveToDraft: boolean; dueAt?: string; warning?: string } {
   if (mode === 'queue') {
@@ -180,6 +181,36 @@ export async function publishDrafts(
 
   const since = new Date(Date.now() - DUPLICATE_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
   const recent = await client.listRecentPosts(channel.organizationId, channel.id, since);
+  // 중복 판별이 무엇을 보고 했는지 남긴다. 같은 게시물이 또 생기면 이 목록부터 본다.
+  console.log(`[instagram] 최근 ${DUPLICATE_LOOKBACK_DAYS}일 게시물 ${recent.length}개`);
+  for (const item of recent) {
+    console.log(
+      `  - ${item.status} ${item.dueAt ?? '시각 없음'} ${item.id} ${normalizeLine(item.text)}`,
+    );
+  }
+
+  if (mode === 'check') {
+    for (const draft of drafts) {
+      const headlines = [
+        draft.headline,
+        ...(draft.storyImages?.length ? [toStoryHeadline(draft.headline)] : []),
+      ];
+      for (const headline of headlines) {
+        const found = findDuplicate(recent, headline);
+        console.log(
+          `[instagram] check: ${headline} → ${found ? `있음 (${found.id})` : '없음, 만들 예정'}`,
+        );
+        results.push({
+          file: fileName(draft.images[0]?.path ?? ''),
+          headline,
+          status: 'check',
+          bufferPostId: found?.id,
+        });
+      }
+    }
+    return results;
+  }
+  const writeMode: WriteMode = mode;
 
   const upload = async (images: readonly PublishImage[]) => {
     const assets = [];
@@ -210,7 +241,7 @@ export async function publishDrafts(
         channelId: channel.id,
         text: draft.caption,
         images: await upload(draft.images),
-        ...SHARE_MODE[mode],
+        ...SHARE_MODE[writeMode],
       });
       console.log(
         `[instagram] ${mode}: ${draft.headline} → Buffer ${post.id} (${post.status}, ${post.dueAt ?? '시각 없음'})`,
@@ -245,7 +276,7 @@ export async function publishDrafts(
       continue;
     }
 
-    const schedule = planStorySchedule(mode, post.dueAt);
+    const schedule = planStorySchedule(writeMode, post.dueAt);
     if (schedule.warning) console.log(`::warning::[instagram] ${draft.label}: ${schedule.warning}`);
     const story = await client.createInstagramPost({
       channelId: channel.id,

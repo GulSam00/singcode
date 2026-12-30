@@ -12,11 +12,11 @@ on:
         description: "게시일 YYYY-MM-DD (비우면 가장 최근 일요일, 기간은 그 전 일~토)"
         required: false
       mode:
-        description: "preview: 캡션만 출력 / draft: Buffer 초안 / queue: Buffer 대기열 / now: 바로 게시"
+        description: "preview: 캡션만 출력 / check: Buffer 읽기만(중복 확인) / draft: Buffer 초안 / queue: Buffer 대기열 / now: 바로 게시"
         required: false
         default: preview
         type: choice
-        options: [preview, draft, queue, now]
+        options: [preview, check, draft, queue, now]
 
 # 저장소에 push하지 않는다. 이미지·매니페스트는 아티팩트로만 남긴다.
 permissions:

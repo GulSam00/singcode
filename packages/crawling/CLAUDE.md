@@ -476,7 +476,7 @@ publishInstagramToBuffer.ts (pnpm ig-publish)
 
 - **Meta Graph API를 직접 쓰지 않는다.** Meta 앱·토큰 발급·공개 이미지 저장소가 필요 없도록 Buffer에 연결한 인스타 계정으로 올린다. 키는 `BUFFER_API_KEY` 하나다. Buffer 키는 만료가 있어(7일~1년 중 선택) 만료되면 401로 실패한다. 업로드에는 `assets:read`·`assets:write` 권한이 필요하다(2026-12-03 이전 키에는 없다).
 - **캐러셀은 `type: post`에 이미지를 여러 장 붙인다.** `PostType`에 `carousel`이 있지만 인스타그램은 post·story·reel만 받는다. 첫 장 비율이 3:4~1.91:1 안이어야 자동 게시된다(우리는 4:5).
-- **모드**: `preview`(Buffer 호출 없음, 캡션 출력) / `draft`(Buffer 초안, 사람이 예약해야 올라감) / `queue`(Buffer 게시 시간표 다음 칸) / `now`. 키가 없으면 어떤 모드든 preview로 돈다(경고만).
+- **모드**: `preview`(Buffer 호출 없음, 캡션 출력) / `check`(Buffer 읽기만: 최근 4일 게시물 목록과 중복 판정 출력, 아무것도 안 만듦) / `draft`(Buffer 초안, 사람이 예약해야 올라감) / `queue`(Buffer 게시 시간표 다음 칸) / `now`. 키가 없으면 어떤 모드든 preview로 돈다(경고만).
 - **신곡 게시물은 스토리로도 함께 올린다**(2026-12-30 사용자 결정, 인기곡은 제외). `ig-recent-images`가 장마다 9:16(1080x1920) 스토리 이미지(`TJ-general-1-story.jpg`, manifest의 `storyFiles`)를 같이 만든다. 카드는 피드와 같고 위아래 여백(인스타 UI가 덮는 자리)에 배경을 채운 뒤, 아래에 "번호 검색은 프로필 링크 singcode.kr"을 적는다 — 자동 게시 스토리에는 링크 스티커를 못 붙인다. 끄려면 저장소 변수 `IG_STORY=false`.
   - 스토리는 별도 Buffer 게시물(`metadata.instagram.type: story`, `shouldShareToFeed: false`, 이미지 10장까지)이다. **queue 모드에서는 포스트가 받은 `dueAt`으로 `customScheduled` 예약**해 같은 시각에 올라간다(둘 다 대기열에 넣으면 스토리가 다음 칸으로 밀린다). 포스트 시각을 모르면 대기열에 넣고 경고한다. draft는 둘 다 초안, now는 둘 다 바로 게시다. 규칙은 `planStorySchedule`(단위 테스트).
   - 스토리 본문 첫 줄은 `[스토리] <포스트 첫 줄>`이다. 본문은 인스타에 안 보이지만 중복 판별에 쓴다. 포스트가 이미 있어도 스토리는 따로 확인해서, 스토리에서 실패한 실행을 다시 돌리면 스토리만 채운다.
