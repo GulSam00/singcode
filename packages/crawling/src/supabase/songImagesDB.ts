@@ -1,4 +1,4 @@
-import type { SongImageKind, TjImageSource } from '@/utils/tjAlbumImage';
+import type { SongImageKind, SongImageSource } from '@/utils/tjAlbumImage';
 
 import { getClient } from './getClient';
 
@@ -16,7 +16,7 @@ const STORAGE_REMOVE_CHUNK = 100;
 
 export interface ImageAssetRow {
   path: string;
-  source: TjImageSource;
+  source: SongImageSource;
   source_key: string;
   kind: SongImageKind;
   origin_url: string;
@@ -139,7 +139,7 @@ export async function upsertSongImagesDB(rows: SongImageRow[]): Promise<WriteRes
 
 /** 출처(필요하면 키 하나까지)로 파일 목록을 찾는다. 삭제 요청 대응용. */
 export async function getImageAssetsBySourceDB(
-  source: TjImageSource,
+  source: SongImageSource,
   sourceKey?: string,
 ): Promise<Pick<ImageAssetRow, 'path' | 'source_key'>[]> {
   const supabase = getClient();
@@ -255,4 +255,96 @@ export async function countKyCoversDB(): Promise<KyCoverCounts> {
   if (all.error) throw new Error(all.error.message);
   if (coverless.error) throw new Error(coverless.error.message);
   return { kySongs: all.count ?? 0, kySongsWithoutCover: coverless.count ?? 0 };
+}
+
+/** song_cover_searches 한 행 (apps/web/song-cover-search-schema.sql) */
+export interface CoverSearchRecord {
+  status: 'not_found' | 'error';
+  reason: string | null;
+  try_count: number;
+  last_tried_at: string;
+}
+
+export type CoverSearchTarget = CoverlessSong & { search: CoverSearchRecord | null };
+
+/**
+ * 표지가 없는 곡 한 페이지(1,000행)를, 그 출처의 찾기 기록과 함께 받는다.
+ * 기록은 곡에 임베드해 같이 받는다 — 기록 표 전체를 따로 받으면 수만 행을 매번 내려받는다.
+ * 재시도할지는 호출부가 utils/coverSearchRetry.ts로 정한다.
+ */
+export async function getCoverSearchTargetsPageDB(
+  source: CoverSearchSource,
+  page: number,
+  kyOnly: boolean,
+): Promise<CoverSearchTarget[]> {
+  const supabase = getClient();
+  let query = supabase
+    .from('songs')
+    .select(
+      `${COVERLESS_SELECT}, song_cover_searches(source, status, reason, try_count, last_tried_at)`,
+    )
+    .is('song_images', null)
+    .eq('song_cover_searches.source', source);
+  if (kyOnly) query = query.not('num_ky', 'is', null);
+  const { data, error } = await query
+    .order('id')
+    .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
+  if (error) throw new Error(error.message);
+
+  type Row = CoverlessSong & { song_cover_searches?: (CoverSearchRecord & { source: string })[] };
+  const rows = (data ?? []) as Row[];
+  const songs = stripEmbed(rows);
+  return songs.map((song, index) => {
+    const record = rows[index].song_cover_searches?.[0];
+    return {
+      ...song,
+      search: record
+        ? {
+            status: record.status,
+            reason: record.reason,
+            try_count: record.try_count,
+            last_tried_at: record.last_tried_at,
+          }
+        : null,
+    };
+  });
+}
+
+export type CoverSearchSource = 'caa';
+
+/** 못 찾음·오류 기록. 이미 있으면 시도 횟수를 하나 올린다(호출부가 이전 기록을 넘긴다). */
+export async function upsertCoverSearchDB(
+  songId: string,
+  source: CoverSearchSource,
+  status: CoverSearchRecord['status'],
+  reason: string,
+  previous: CoverSearchRecord | null,
+): Promise<WriteResult> {
+  const supabase = getClient();
+  const { error } = await supabase.from('song_cover_searches').upsert(
+    {
+      song_id: songId,
+      source,
+      status,
+      reason: reason.slice(0, 200),
+      try_count: (previous?.try_count ?? 0) + 1,
+      last_tried_at: new Date().toISOString(),
+    },
+    { onConflict: 'song_id,source' },
+  );
+  return error ? { ok: false, message: error.message } : { ok: true };
+}
+
+/** 표지를 붙인 곡의 찾기 기록은 지운다(더 볼 일이 없다). */
+export async function deleteCoverSearchDB(
+  songId: string,
+  source: CoverSearchSource,
+): Promise<WriteResult> {
+  const supabase = getClient();
+  const { error } = await supabase
+    .from('song_cover_searches')
+    .delete()
+    .eq('song_id', songId)
+    .eq('source', source);
+  return error ? { ok: false, message: error.message } : { ok: true };
 }

@@ -1,5 +1,5 @@
 import { deleteImageAssetsDB, getImageAssetsBySourceDB } from '@/supabase/songImagesDB';
-import type { TjImageSource } from '@/utils/tjAlbumImage';
+import type { SongImageSource } from '@/utils/tjAlbumImage';
 
 /**
  * 출처별로 곡 이미지를 지운다 (권리자 삭제 요청·출처 교체 대응).
@@ -8,14 +8,14 @@ import type { TjImageSource } from '@/utils/tjAlbumImage';
  * **기본은 미리보기다.** `SONG_IMAGE_PURGE_APPLY=true`일 때만 지운다.
  *
  * 환경변수
- * - SONG_IMAGE_PURGE_SOURCE: tj_song | tj_album | tj_singer (필수)
+ * - SONG_IMAGE_PURGE_SOURCE: tj_song | tj_album | tj_singer | caa (필수)
  * - SONG_IMAGE_PURGE_KEY: 출처 안의 키 하나만 지울 때 (예: A008327)
  * - SONG_IMAGE_PURGE_APPLY: 'true'면 실제로 지운다
  */
 
-const SOURCES: readonly TjImageSource[] = ['tj_song', 'tj_album', 'tj_singer'];
+const SOURCES: readonly SongImageSource[] = ['tj_song', 'tj_album', 'tj_singer', 'caa'];
 
-const isSource = (value: string): value is TjImageSource =>
+const isSource = (value: string): value is SongImageSource =>
   (SOURCES as readonly string[]).includes(value);
 
 async function main() {

@@ -59,8 +59,10 @@ TJ 월별 신곡 API(`newSongOfMonth`)의 `thumbnailImg`가 TJ 번호에 붙은 
 - [x] `apply`로 나눠 실행 — 500 + 약 2,650 + 2,400×3 + 1,055. 실패 0. 한 장에 약 2초라 회당 2,400장이 90분 제한 안쪽
 - [x] 매일 신곡에 붙이기: `crawl_recent_tj.yml`에서 `tj-badges` 다음 `song-images`(`SONG_IMAGE_SEARCH_YM=current`)
 - [x] 곡 카드(검색·부를 곡·차트·최신곡)에 표지 표시 — API가 `song_images`를 임베드해 `image_url`을 내려준다(`utils/songImage.ts`)
-- [ ] Deezer 드라이런(`pnpm song-images-deezer`, `song_images.yml` `source=deezer`): 신곡·금영 곡 표본 매칭률, 금영 곡 중 표지 없는 수
-- [ ] TJ에 없는 곡용 체인(Deezer → Apple Music → …) 저장과 "못 찾음" 기록
+- [x] Deezer 드라이런(`pnpm song-images-deezer`, `song_images.yml` `source=deezer`): 신곡·금영 곡 표본 매칭률, 금영 곡 중 표지 없는 수
+- [x] Cover Art Archive 저장 코드(`pnpm song-images-caa`, `source=caa-save`)와 "못 찾음" 기록 SQL(`apps/web/song-cover-search-schema.sql`)
+- [ ] `song-cover-search-schema.sql` 실행 — 사용자 작업 대기
+- [ ] CAA 소량 저장 시험(드라이런 → 결과 확인 → apply) → 확인 뒤 매일 자동 실행
 
 ## 로그
 
@@ -73,3 +75,5 @@ TJ 월별 신곡 API(`newSongOfMonth`)의 `thumbnailImg`가 TJ 번호에 붙은 
 - 2026-12-28: 첫 Deezer 드라이런(금영 표본 16/100). 가수 불일치 26곡 대부분이 로마자 가수명 탓이라 로마자 비교 규칙과 MR·리믹스 트랙 제외를 추가
 - 2026-12-29: 재드라이런 금영 표본 32/100. 저장 전 약관 확인에서 Deezer API 약관이 로컬 사본·별도 DB를 금지해 Deezer 저장 보류(사용자 결정: 다른 출처 시험). Apple·Discogs도 약관상 제외, Cover Art Archive(MusicBrainz) 드라이런 추가
 - 2026-12-29: CAA 첫 드라이런(run 52562481008) 100곡 중 79곡이 MusicBrainz 503. 응답 온 21곡 중 16곡 표지 찾음, 오답 없음. 간격 2초·Retry-After 재시도·시간 예산 추가
+- 2026-12-29: 재실행(run 52642888216) 금영 표본 찾음 20, 503 42, 응답 온 곡 기준 34%, 오답 0. Deezer는 약관상 저장 불가라 CAA로 저장 준비(사용자 결정)
+- 2026-12-30: CAA 저장 스크립트·"못 찾음" 기록 테이블 SQL·수동 워크플로 입력 추가. 못 찾음은 60일 뒤 최대 3회, 503 등 오류는 다음 날 다시 본다
