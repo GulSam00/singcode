@@ -250,8 +250,12 @@ describe('빈 번호 채우기', () => {
       ['candidate', '저장 예정', 'a', 't', 'x', '', 'T / X', '8270', '', ''],
       ['candidate', '후보 모두 탈락', 'b', 't', 'x', '', '', '', '', ''],
       ['suspect', '맞음', 'c', 't', 'x', '100', '', '', '', ''],
+      ['filled_rule', '저장 예정', 'd', 't', 'x', '', 'T / X', '8396', '', ''],
     ];
-    expect(pickAuditFills(rows)).toEqual([{ songId: 'a', newNo: '8270' }]);
+    expect(pickAuditFills(rows)).toEqual([
+      { songId: 'a', newNo: '8270' },
+      { songId: 'd', newNo: '8396' },
+    ]);
   });
 
   it('planKyFill은 그 사이 채워진 곡, 남이 가진 번호, 겹치는 번호를 건너뛴다', () => {
