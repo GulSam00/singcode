@@ -148,6 +148,10 @@ backfillKyByManana.ts
 - `OPENAI_API_KEY`가 없으면 규칙으로 확정되지 않는 후보는 오류로 남고 저장하지 않는다.
 - 실행은 Actions `ky_manana_backfill.yml`(수동, 기본 미리보기, 결과 TSV는 아티팩트 30일). 미리보기를 보고 `apply`를 켜 다시 돌린다.
 - kysing.kr 첫 요청은 쿠키 검사 페이지(HTTP 403)가 잡혀 `fetchKySong`이 오류면 한 번 더 연다(ky-youtube·ky-verify도 같은 함수).
+- **kysing에는 문서 하나만 요청한다.** 번호 페이지를 그냥 열면 그림·글꼴·스크립트까지 약 90번 요청해 HTTP 429(요청 과다)로 막힌다
+  (2026-12-29 전체 점검 1회차: 9,369곡 중 8,792곡 429). 결과 표는 서버가 그린 HTML에 있으므로 요청 가로채기로 문서만 받고,
+  쿠키 검사 문서(`/cupid.js`)가 오면 그때만 스크립트를 허용해 쿠키를 굽고 다시 연다. 같은 탭의 YouTube 검색은 거르지 않는다.
+  모든 탭이 요청 간격 `KY_MIN_INTERVAL_MS`(1000)를 함께 지키고, 429면 30·60·120초(Retry-After 우선) 쉬고 다시 연다.
 - 환경변수: `KY_MANANA_APPLY`, `KY_MANANA_FROM`/`KY_MANANA_TO`, `KY_MANANA_GENRES`, `KY_MANANA_TOP`(100), `KY_MANANA_LIMIT`(300), `KY_MANANA_OUT_DIR`.
 
 **전체 곡 금영 번호 1회 점검** (`pnpm ky-audit`, 수동 `ky_audit.yml`)
@@ -174,7 +178,9 @@ auditKyNumbers.ts
   한글·영문 표기 차이(데이식스 ↔ DAY6)이고 kysing은 "DAY6(데이식스)"처럼 병기해 규칙으로 풀린다.
 - **틀린 기존 번호는 점검이 지우지 않는다.** 고치기는 `pnpm ky-fix`(아래)를 따로 켜야 한다(ky-verify의 자동 삭제와 다르다).
 - 이어 하기: Actions 캐시(`ky-audit-<preview|apply>-*`)에 `out/ky-audit/`을 저장한다. 미리보기와 저장은 캐시가 따로다. 캐시는 7일 쓰지 않으면 지워진다.
-- 환경변수: `KY_AUDIT_APPLY`, `KY_AUDIT_PLAN_ONLY`, `KY_AUDIT_KINDS`, `KY_AUDIT_MAX_MINUTES`(330), `KY_AUDIT_LIMIT`, `KY_AUDIT_CONCURRENCY`(2, 최대 4), `KY_AUDIT_OUT_DIR`.
+- 한 탭으로 수천 페이지를 열면 Chrome 메모리가 늘어 실행 서버가 통째로 멈출 수 있다. `KY_AUDIT_TASKS_PER_PAGE`(200)곡마다 탭을 새로 열고, 100곡마다 로그에 여유 메모리를 찍는다.
+  서버가 죽으면 저장 단계(캐시)까지 못 가 그 회차 진행분을 잃으므로, 길게 돌리기보다 `max_minutes`를 줄여 여러 번 돌리는 편이 안전하다.
+- 환경변수: `KY_AUDIT_APPLY`, `KY_AUDIT_TASKS_PER_PAGE`, `KY_AUDIT_PLAN_ONLY`, `KY_AUDIT_KINDS`, `KY_AUDIT_MAX_MINUTES`(330), `KY_AUDIT_LIMIT`, `KY_AUDIT_CONCURRENCY`(2, 최대 4), `KY_AUDIT_OUT_DIR`.
 
 **틀린 기존 번호 고치기** (`pnpm ky-fix`, 수동 `ky_fix.yml`)
 

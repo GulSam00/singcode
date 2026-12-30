@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { freemem } from 'node:os';
 import { join } from 'node:path';
 import puppeteer, { Page } from 'puppeteer';
 
@@ -54,6 +55,9 @@ const LIMIT = readPositiveIntEnv(process.env.KY_AUDIT_LIMIT, Number.MAX_SAFE_INT
 const CONCURRENCY = Math.min(readPositiveIntEnv(process.env.KY_AUDIT_CONCURRENCY, 2), 4);
 const OUT_DIR = process.env.KY_AUDIT_OUT_DIR || 'out/ky-audit';
 const SECONDS_PER_PAGE = 4; // kysing 페이지 하나 (2026-12-29 실측)
+// 한 탭으로 몇 시간씩 페이지를 열면 Chrome 메모리가 계속 늘어 실행 서버가 통째로 멈출 수 있다.
+// 이만큼 볼 때마다 탭을 닫고 새로 연다(쿠키는 브라우저에 남아 kysing 쿠키 검사를 다시 거치지 않는다).
+const TASKS_PER_PAGE = readPositiveIntEnv(process.env.KY_AUDIT_TASKS_PER_PAGE, 200);
 
 const DEFAULT_KINDS: KyAuditKind[] = ['candidate', 'suspect', 'not_in_catalog'];
 
@@ -293,9 +297,16 @@ const main = async () => {
 
   // 작업자마다 페이지 하나. 큐에서 하나씩 꺼내 간다(JS는 단일 스레드라 next++가 겹치지 않는다).
   const worker = async () => {
-    const page = await browser.newPage();
-    const ctx: AuditContext = { page, judge, catalog, owners, planned };
+    const ctx: AuditContext = { page: await browser.newPage(), judge, catalog, owners, planned };
+    let pageTasks = 0;
     while (next < queue.length && !deadline.passed()) {
+      // 탭이 오래됐거나(메모리) 죽었으면(Chrome 탭 충돌) 새 탭으로 바꾼다
+      if (pageTasks >= TASKS_PER_PAGE || ctx.page.isClosed()) {
+        await ctx.page.close().catch(() => undefined);
+        ctx.page = await browser.newPage();
+        pageTasks = 0;
+      }
+      pageTasks++;
       const task = queue[next++]!;
       const result = await runTask(task, ctx).catch(
         (error): TaskResult => ({
@@ -322,7 +333,7 @@ const main = async () => {
       finished++;
       if (finished % 100 === 0) {
         console.log(
-          `   … ${finished}/${queue.length} (${[...tally].map(([k, v]) => `${k} ${v}`).join(', ')})`,
+          `   … ${finished}/${queue.length} (${[...tally].map(([k, v]) => `${k} ${v}`).join(', ')}) 여유 메모리 ${Math.round(freemem() / 1024 / 1024)}MB`,
         );
       }
     }
