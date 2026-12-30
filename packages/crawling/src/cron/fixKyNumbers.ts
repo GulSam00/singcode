@@ -10,7 +10,7 @@ import {
   findKyNumber,
 } from '@/crawling/kyNumberFinder';
 import { searchKyYoutube } from '@/crawling/youtubeKySearch';
-import { deleteVerifyKySongDB } from '@/supabase/deleteDB';
+import { deleteInvalidKYSongDB, deleteVerifyKySongDB } from '@/supabase/deleteDB';
 import { getSongsByNumKyChunkedDB, getSongsKyByIdsDB } from '@/supabase/getDB';
 import { postVerifyKySongsDB, upsertInvalidKYSongDB } from '@/supabase/postDB';
 import { updateSongKyNumDB } from '@/supabase/updateDB';
@@ -25,7 +25,9 @@ import {
   parseFixLogRows,
   parseFixPlanRows,
   parseTsvBody,
+  pickAuditFills,
   pickAuditMismatches,
+  planKyFill,
   planKyFix,
   planKyRevert,
 } from '@/utils/kyFixPlan';
@@ -60,13 +62,19 @@ import { normalizeInvisible } from '@/utils/normalizeInvisible';
  *     다시 보므로, 오래된 곡은 매주 크롤링 대상에서 빠진다(이 스크립트가 이미 manana·YouTube를 다 본 뒤라 다시 볼 이유도 없다).
  *   - 틀린 번호의 진짜 주인 곡이 있으면 그 번호는 이제 비어 있어 그 곡이 가져갈 수 있다.
  *
+ * KY_FIX_STEP=fill (DB 수정, 빈 번호만)
+ *   점검 결과에서 번호 없던 곡에 찾은 번호("저장 예정")를 저장한다. kysing 확인은 점검 때 끝났으므로 다시 열지 않는다.
+ *   저장 직전 DB를 다시 읽어 그 사이 채워진 곡·남이 가진 번호는 건너뛴다(planKyFill). 기록은 out/ky-fix/fill-log.tsv.
+ *   2026-12-30 sham 결정: 빈 번호는 점검이 끝나면 자동 저장, 틀린 번호 수정(apply)은 목록을 보여 준 뒤.
+ * KY_FIX_STEP=fill-revert  fill-log.tsv의 곡 중 지금 값이 그때 넣은 번호인 곡만 다시 비운다.
+ *
  * KY_FIX_AUDIT_DIR=out/ky-audit  점검 결과 폴더
  * KY_FIX_OUT_DIR=out/ky-fix
  * KY_FIX_MAX_MINUTES=120  plan 시간 예산
  * KY_YOUTUBE_RESULTS=5    plan에서 볼 YouTube 영상 수(매주 크롤링과 같은 값)
  */
 
-type FixStep = 'plan' | 'apply' | 'revert';
+type FixStep = 'plan' | 'apply' | 'revert' | 'fill' | 'fill-revert';
 
 const STEP = (process.env.KY_FIX_STEP || 'plan') as FixStep;
 const AUDIT_DIR = process.env.KY_FIX_AUDIT_DIR || 'out/ky-audit';
@@ -84,6 +92,7 @@ const PLAN_FILE = join(OUT_DIR, 'fix-plan.tsv');
 const PLAN_DONE_FILE = join(OUT_DIR, 'fix-plan-done.txt');
 const LOG_FILE = join(OUT_DIR, 'fix-log.tsv');
 const REVERT_LOG_FILE = join(OUT_DIR, 'revert-log.tsv');
+const FILL_LOG_FILE = join(OUT_DIR, 'fill-log.tsv');
 
 const toMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const now = () => new Date().toISOString();
@@ -359,6 +368,59 @@ const runRevert = async () => {
   if (failures.length > 0) process.exitCode = 1;
 };
 
+// ── fill / fill-revert ───────────────────────────────────────────
+
+const runFill = async () => {
+  const fills = pickAuditFills(readTsvRows(join(AUDIT_DIR, 'results.tsv')));
+  const { currentBySong, ownerByNumber } = await loadCurrent(
+    fills.map(f => f.songId),
+    fills.map(f => f.newNo),
+  );
+  const { saves, skipped } = planKyFill(fills, currentBySong, ownerByNumber);
+  console.log(`🧩 저장 예정 ${fills.length}곡 — 저장 ${saves.length}, 건너뜀 ${skipped.length}`);
+  for (const s of skipped) console.log(`   건너뜀 ${s.songId}: ${s.reason}`);
+
+  ensureHeader(FILL_LOG_FILE, ['시각', '곡 id', '넣은 번호']);
+  let saved = 0;
+  const failures: string[] = [];
+  for (const { songId, newNo } of saves) {
+    const result = await updateSongKyNumDB(songId, newNo);
+    if (result.status !== 'ok') {
+      failures.push(
+        `${songId} ${newNo}: ${result.status === 'error' ? result.message : '번호 중복'}`,
+      );
+      continue;
+    }
+    appendFileSync(FILL_LOG_FILE, toTsv([[now(), songId, newNo]]));
+    await deleteInvalidKYSongDB(songId);
+    saved++;
+  }
+  console.log(`🎉 저장 ${saved}곡 — 기록 ${FILL_LOG_FILE}`);
+  for (const line of failures) console.error(`   ❌ ${line}`);
+  if (failures.length > 0) process.exitCode = 1;
+};
+
+const runFillRevert = async () => {
+  const entries = parseTsvBody(readFileSync(FILL_LOG_FILE, 'utf8')).flatMap(([, songId, no]) =>
+    songId && no ? [{ songId, no }] : [],
+  );
+  const { currentBySong } = await loadCurrent(
+    entries.map(e => e.songId),
+    [],
+  );
+  let cleared = 0;
+  for (const { songId, no } of entries) {
+    if (currentBySong.get(songId) !== no) {
+      console.log(`   건너뜀 ${songId}: 지금 번호가 ${currentBySong.get(songId) ?? '없음'}`);
+      continue;
+    }
+    const result = await updateSongKyNumDB(songId, null);
+    if (result.status === 'ok') cleared++;
+    else console.error(`   ❌ ${songId} 비우기 실패`);
+  }
+  console.log(`↩️ 비움 ${cleared}/${entries.length}`);
+};
+
 const main = async () => {
   mkdirSync(OUT_DIR, { recursive: true });
   switch (STEP) {
@@ -368,8 +430,14 @@ const main = async () => {
       return runApply();
     case 'revert':
       return runRevert();
+    case 'fill':
+      return runFill();
+    case 'fill-revert':
+      return runFillRevert();
     default:
-      throw new Error(`KY_FIX_STEP은 plan / apply / revert 중 하나: ${String(STEP)}`);
+      throw new Error(
+        `KY_FIX_STEP은 plan / apply / revert / fill / fill-revert 중 하나: ${String(STEP)}`,
+      );
   }
 };
 

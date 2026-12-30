@@ -280,3 +280,58 @@ export const parseFixLogRows = (rows: readonly (readonly string[])[]): KyFixLogE
       return [{ songId, oldNo, newNo: after ? after : null }];
     }),
   );
+
+// ── 빈 번호 채우기(점검 미리보기 결과 그대로 저장) ───────────────────
+
+/** 점검 결과에서 번호 없는 곡에 찾은 번호(종류 candidate, 결과 "저장 예정") */
+export interface KyAuditFill {
+  songId: string;
+  newNo: string;
+}
+
+export const AUDIT_FILL_LABEL = '저장 예정';
+
+export const pickAuditFills = (rows: readonly (readonly string[])[]): KyAuditFill[] =>
+  latestBySong(
+    rows.flatMap(row => {
+      const [kind, result, songId, , , , , newNo] = row;
+      if (kind !== 'candidate' || result !== AUDIT_FILL_LABEL || !songId || !newNo) return [];
+      return [{ songId, newNo }];
+    }),
+  );
+
+/**
+ * 저장할 곡을 고른다. 미리보기 뒤에 DB가 바뀌었을 수 있어 지금 값으로 다시 거른다.
+ *   - 그 사이 번호가 채워진 곡, DB에 없는 곡은 건너뜀
+ *   - 번호를 이미 다른 곡이 가졌거나, 목록 안에서 앞 곡이 먼저 받은 번호는 건너뜀(unique 제약)
+ */
+export const planKyFill = (
+  fills: readonly KyAuditFill[],
+  currentBySong: ReadonlyMap<string, string | null>,
+  ownerByNumber: ReadonlyMap<string, string>,
+): { saves: KyAuditFill[]; skipped: { songId: string; reason: string }[] } => {
+  const saves: KyAuditFill[] = [];
+  const skipped: { songId: string; reason: string }[] = [];
+  const taken = new Set<string>();
+  for (const fill of fills) {
+    const current = currentBySong.get(fill.songId);
+    const owner = ownerByNumber.get(fill.newNo);
+    const reason =
+      current === undefined
+        ? '곡이 DB에 없음'
+        : current !== null
+          ? `그 사이 번호가 채워짐(${current})`
+          : owner && owner !== fill.songId
+            ? `번호 ${fill.newNo}를 다른 곡이 가지고 있음`
+            : taken.has(fill.newNo)
+              ? `번호 ${fill.newNo}를 목록의 다른 곡이 먼저 받음`
+              : null;
+    if (reason) {
+      skipped.push({ songId: fill.songId, reason });
+      continue;
+    }
+    taken.add(fill.newNo);
+    saves.push(fill);
+  }
+  return { saves, skipped };
+};

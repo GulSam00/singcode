@@ -6,7 +6,9 @@ import {
   parseFixLogRows,
   parseFixPlanRows,
   parseTsvBody,
+  pickAuditFills,
   pickAuditMismatches,
+  planKyFill,
   planKyFix,
   planKyRevert,
 } from './kyFixPlan';
@@ -239,5 +241,37 @@ describe('파일 읽기', () => {
       { songId: 'b', oldNo: '300', newNo: null },
       { songId: 'a', oldNo: '100', newNo: '200' },
     ]);
+  });
+});
+
+describe('빈 번호 채우기', () => {
+  it('pickAuditFills는 번호 없는 곡의 저장 예정 줄만 고른다', () => {
+    const rows = [
+      ['candidate', '저장 예정', 'a', 't', 'x', '', 'T / X', '8270', '', ''],
+      ['candidate', '후보 모두 탈락', 'b', 't', 'x', '', '', '', '', ''],
+      ['suspect', '맞음', 'c', 't', 'x', '100', '', '', '', ''],
+    ];
+    expect(pickAuditFills(rows)).toEqual([{ songId: 'a', newNo: '8270' }]);
+  });
+
+  it('planKyFill은 그 사이 채워진 곡, 남이 가진 번호, 겹치는 번호를 건너뛴다', () => {
+    const result = planKyFill(
+      [
+        { songId: 'a', newNo: '1' },
+        { songId: 'b', newNo: '2' },
+        { songId: 'c', newNo: '3' },
+        { songId: 'd', newNo: '1' },
+        { songId: 'e', newNo: '5' },
+      ],
+      new Map<string, string | null>([
+        ['a', null],
+        ['b', '999'],
+        ['c', null],
+        ['d', null],
+      ]),
+      new Map([['3', 'z']]),
+    );
+    expect(result.saves).toEqual([{ songId: 'a', newNo: '1' }]);
+    expect(result.skipped.map(s => s.songId)).toEqual(['b', 'c', 'd', 'e']);
   });
 });

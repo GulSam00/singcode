@@ -206,6 +206,9 @@ fixKyNumbers.ts
 - **비운 곡에 매주 크롤링이 같은 번호를 다시 넣지 않는 이유**: 매주 크롤링도 kysing에서 같은 곡으로 확인된 번호만 저장하고, 비운 곡은 invalid_ky_songs에 들어가
   생성 90일이 지난 곡은 다시 대상이 되지 않는다. 쌍(곡, 틀린 번호)을 따로 기억하는 표는 없다 — AI 판정이 뒤집히는 것까지 막으려면 스키마가 필요하다.
 - 되돌리기는 `num_ky`만 되돌린다(invalid·verify 기록은 그대로).
+- **빈 번호 저장은 `KY_FIX_STEP=fill`** 이다. 점검 미리보기 결과의 "저장 예정"(번호 없던 곡)을 kysing을 다시 열지 않고 저장한다(점검 때 확인 끝).
+  저장 직전 DB를 다시 읽어 그 사이 채워진 곡·남이 가진 번호는 건너뛴다(`planKyFill`). 기록 `fill-log.tsv`, 되돌리기 `fill-revert`.
+  점검을 apply로 다시 돌리면 17시간을 또 써야 해서 따로 뒀다. 2026-12-30 사용자 결정: 빈 번호는 점검이 끝나면 자동 저장, 틀린 번호 수정은 목록 확인 뒤.
 - Actions: 세 단계가 캐시 `ky-fix-*`로 파일을 이어 받는다. 점검 결과는 `ky-audit-<preview|apply>-*` 캐시에서 읽기만 한다. `fix-log.tsv`는 아티팩트로 90일 남는다.
 - 환경변수: `KY_FIX_STEP`, `KY_FIX_SKIP_IDS`(apply에서 뺄 곡 id), `KY_FIX_MAX_MINUTES`(120), `KY_FIX_AUDIT_DIR`, `KY_FIX_OUT_DIR`, `KY_YOUTUBE_RESULTS`.
 
