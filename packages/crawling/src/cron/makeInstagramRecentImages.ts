@@ -1,10 +1,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { Manifest, ManifestPost, manifestFileName } from '../instagram/manifest';
+import { Manifest, ManifestPost, manifestFileName, toStoryFileName } from '../instagram/manifest';
 import { buildRecentSongPosts } from '../instagram/recentSongPosts';
 import type { InstaSong, Post } from '../instagram/recentSongPosts';
-import { Edition, renderSlideJpeg } from '../instagram/renderSlide';
+import { Edition, renderSlideJpeg, renderStoryJpeg } from '../instagram/renderSlide';
 import {
   DEFAULT_CYCLE_ANCHOR,
   DEFAULT_CYCLE_DAYS,
@@ -33,6 +33,7 @@ import { SONG_IMAGE_BUCKET } from '../supabase/songImagesDB';
  * IG_CYCLE_ANCHOR=날짜      게시 간격을 세는 기준일.
  * IG_EDITIONS=TJ,KY        만들 번호 종류 (기본: TJ,KY).
  * IG_OUT_DIR=out/instagram 출력 폴더 (결과는 <폴더>/<게시일>/ 아래에 쌓인다).
+ * IG_STORY=false          스토리(9:16) 이미지를 만들지 않는다 (기본: 만든다. 게시 단계가 포스트와 같은 시각에 스토리로 올린다).
  * IG_FROM_MANIFEST=<경로>  DB를 조회하지 않고 manifest.json 내용으로 이미지를 다시 만든다.
  *                          곡 정보를 JSON에서 고친 뒤 재생성할 때 쓴다.
  */
@@ -94,13 +95,14 @@ async function renderPost(
   edition: Edition,
   period: Manifest['period'],
   files: string[],
+  storyFiles: string[] | undefined,
   dir: string,
 ) {
   const periodLabel = formatPeriodTitle(period.from, period.to);
   const covers = await loadCovers(post.slides.flat(), `${edition} ${post.kind}`);
 
   for (const [index, songs] of post.slides.entries()) {
-    const jpeg = await renderSlideJpeg(songs, {
+    const meta = {
       edition,
       kind: post.kind,
       periodLabel,
@@ -109,8 +111,11 @@ async function renderPost(
       pageIndex: index,
       pageCount: post.slides.length,
       covers,
-    });
-    writeFileSync(join(dir, files[index]), jpeg);
+    };
+    writeFileSync(join(dir, files[index]), await renderSlideJpeg(songs, meta));
+    // 스토리는 같은 장을 9:16으로 다시 그린다. 표지는 위에서 받은 것을 그대로 쓴다.
+    const storyFile = storyFiles?.[index];
+    if (storyFile) writeFileSync(join(dir, storyFile), await renderStoryJpeg(songs, meta));
   }
 }
 
@@ -127,6 +132,7 @@ async function generate(postDate: string, outDir: string) {
 
   const period = getPeriod(postDate, cycleDays);
   const editions = parseEditions();
+  const withStory = process.env.IG_STORY !== 'false';
   const dir = join(outDir, postDate);
   const posts: ManifestPost[] = [];
   const emptyEditions: Edition[] = [];
@@ -145,7 +151,8 @@ async function generate(postDate: string, outDir: string) {
     mkdirSync(dir, { recursive: true });
     for (const post of built) {
       const files = post.slides.map((_, i) => `${edition}-${post.kind}-${i + 1}.jpg`);
-      await renderPost(post, edition, period, files, dir);
+      const storyFiles = withStory ? files.map(toStoryFileName) : undefined;
+      await renderPost(post, edition, period, files, storyFiles, dir);
       posts.push({
         edition,
         kind: post.kind,
@@ -153,6 +160,7 @@ async function generate(postDate: string, outDir: string) {
         omittedCount: post.omittedCount,
         slides: post.slides,
         files,
+        ...(storyFiles ? { storyFiles } : {}),
       });
       console.log(
         `[instagram] ${edition} ${post.kind} ${post.total}곡 → ${files.length}장 (생략 ${post.omittedCount}곡)`,
@@ -183,7 +191,7 @@ async function regenerate(manifestPath: string) {
   const dir = dirname(manifestPath);
 
   for (const post of manifest.posts) {
-    await renderPost(post, post.edition, manifest.period, post.files, dir);
+    await renderPost(post, post.edition, manifest.period, post.files, post.storyFiles, dir);
     console.log(`[instagram] 재생성 ${post.edition} ${post.kind} ${post.files.length}장`);
   }
 

@@ -50,7 +50,10 @@ export interface BufferAsset {
 }
 
 /** saveToDraft는 Buffer 초안으로만 넣는다. 사람이 Buffer에서 확인하고 예약해야 올라간다. */
-export type BufferShareMode = 'addToQueue' | 'shareNow';
+export type BufferShareMode = 'addToQueue' | 'shareNow' | 'customScheduled';
+
+/** 인스타그램 게시 형식. 캐러셀도 post다(아래 createInstagramPost 주석). */
+export type InstagramPostType = 'post' | 'story';
 
 export interface CreateInstagramPostInput {
   channelId: string;
@@ -58,6 +61,10 @@ export interface CreateInstagramPostInput {
   images: { assetId: string; altText: string }[];
   mode: BufferShareMode;
   saveToDraft: boolean;
+  /** 기본 post. story는 피드에 남지 않고 24시간 뒤 사라진다. */
+  type?: InstagramPostType;
+  /** mode가 customScheduled일 때 게시 시각(ISO 8601, UTC) */
+  dueAt?: string;
 }
 
 export interface BufferPostSummary {
@@ -267,11 +274,15 @@ export class BufferClient {
           text: input.text,
           schedulingType: 'automatic',
           mode: input.mode,
+          ...(input.dueAt ? { dueAt: input.dueAt } : {}),
           saveToDraft: input.saveToDraft,
           assets: input.images.map(image => ({
             image: { id: image.assetId, metadata: { altText: image.altText } },
           })),
-          metadata: { instagram: { type: 'post', shouldShareToFeed: true } },
+          // 스토리는 피드에 공유하지 않는다. 같은 장이 피드에는 캐러셀로 따로 올라간다.
+          metadata: {
+            instagram: { type: input.type ?? 'post', shouldShareToFeed: input.type !== 'story' },
+          },
         },
       },
     );
