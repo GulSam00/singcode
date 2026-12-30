@@ -24,6 +24,7 @@ pnpm backfill-artist-images # artists.image_url을 Deezer 공개 API로 채움 (
 pnpm song-images      # TJ 신곡 API 표지·가수 사진 → WebP 70 → Storage song-images (기본 드라이런, SONG_IMAGE_APPLY=true로 기록)
 pnpm song-images-purge # 출처별 곡 이미지 삭제 (SONG_IMAGE_PURGE_SOURCE, 기본 미리보기)
 pnpm song-images-deezer # TJ에 표지 없는 곡을 외부 출처에서 찾아 보기 (드라이런 전용, SONG_IMAGE_COVER_SOURCE=deezer|caa)
+pnpm song-images-caa  # TJ에 표지 없는 곡에 Cover Art Archive 표지 저장 (기본 드라이런, SONG_IMAGE_APPLY=true로 기록)
 pnpm finalize-artist   # 이달의 아티스트 월간 확정 (지난달 투표 집계 → 순위 저장)
 pnpm trans-jpn         # 일본곡 제목/아티스트 한국어 번역 (TRANS_JPN_DRY_RUN=1로 미리보기)
 pnpm ig-recent-images  # 지난 한 주(일~토) TJ 신곡으로 인스타그램용 TJ·KY 이미지 생성 (IG_POST_DATE로 게시일 지정, 신곡이 없으면 건너뜀)
@@ -252,15 +253,16 @@ fixKyNumbers.ts
 
 ### Supabase 테이블
 
-| 테이블             | 용도                                                        |
-| ------------------ | ----------------------------------------------------------- |
-| `songs`            | 메인 곡 데이터 (TJ/KY 번호 포함)                            |
-| `invalid_ky_songs` | KY 번호 수집 실패 목록 (재시도 기록 포함)                   |
-| `verify_ky_songs`  | KY 번호 검증 완료 목록                                      |
-| `chart_rankings`   | TJ 공식 차트 월별/장르별 순위                               |
-| `artists`          | 아티스트 마스터 (name, name_ko, image_url)                  |
-| `image_assets`     | Storage `song-images`에 올린 곡 이미지 파일 (출처·키당 1개) |
-| `song_images`      | 곡 → 이미지 파일 (곡당 1개)                                 |
+| 테이블                | 용도                                                        |
+| --------------------- | ----------------------------------------------------------- |
+| `songs`               | 메인 곡 데이터 (TJ/KY 번호 포함)                            |
+| `invalid_ky_songs`    | KY 번호 수집 실패 목록 (재시도 기록 포함)                   |
+| `verify_ky_songs`     | KY 번호 검증 완료 목록                                      |
+| `chart_rankings`      | TJ 공식 차트 월별/장르별 순위                               |
+| `artists`             | 아티스트 마스터 (name, name_ko, image_url)                  |
+| `image_assets`        | Storage `song-images`에 올린 곡 이미지 파일 (출처·키당 1개) |
+| `song_images`         | 곡 → 이미지 파일 (곡당 1개)                                 |
+| `song_cover_searches` | 외부 출처에서 표지를 못 찾은·오류 난 곡 (재시도 기록)       |
 
 ### AI 유틸
 
@@ -346,6 +348,12 @@ backfillSongImages.ts (pnpm song-images)
     release-group 표지(`coverartarchive.org/release-group/<id>/front-500`, 없으면 404). 판정은 Deezer와 같은 `pickDeezerCover`를 거친다.
     MusicBrainz는 초당 1회 한도와 연락처 있는 User-Agent를 요구한다. Actions는 공용 IP라 503이 잦아(2026-12-29 첫 실행에서 100곡 중 79곡 실패)
     요청 간격을 2초로 두고, 503이면 Retry-After만큼(없으면 5·15·30·60초) 쉬고 다시 묻는다. `SONG_IMAGE_COVER_MAX_MINUTES`(75)가 지나면 남은 곡은 건너뛴다.
+- **CAA 저장** (`pnpm song-images-caa`, `song_images.yml` `source=caa-save`, 스키마 `apps/web/song-cover-search-schema.sql`):
+  표지 없는 곡(기본 금영 번호 있는 곡, `SONG_IMAGE_CAA_SCOPE=all`이면 전체)을 `SONG_IMAGE_CAA_LIMIT`(300)곡씩 찾는다.
+  검색·판정은 드라이런과 같은 `crawling/coverSources.ts`다. 같은 release-group은 파일 하나(`caa/release-group/<MBID>-<hash>.webp`)를 여러 곡이 쓴다.
+  - 못 찾은 곡은 `song_cover_searches`(status `not_found`)에, 503·받기 실패는 `error`로 남긴다. 재시도 규칙은 `utils/coverSearchRetry.ts`:
+    오류는 1일 뒤, 못 찾음은 60일 뒤 최대 3회. 대상 조회는 `song_images` 반조인 + 찾기 기록 임베드라 1,000행 페이지로 넘기며 메모리에서 거른다.
+  - 드라이런은 기록도 남기지 않는다. 아직 수동 전용이다 — 소량 저장 결과를 확인한 뒤 매일 실행에 붙인다.
 - 삭제는 `pnpm song-images-purge`로 Storage 파일 → `image_assets` 순으로 한다(`song_images`는 cascade). SQL로 행만 지우면 파일이 고아로 남는다.
 
 ### TJ 반주 버전 뱃지 파이프라인

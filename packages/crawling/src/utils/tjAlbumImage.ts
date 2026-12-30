@@ -15,8 +15,14 @@
 
 export type SongImageKind = 'album' | 'artist';
 
-/** song_images.source 값. Deezer 등 나머지 출처는 체인을 붙일 때 늘린다. */
+/** image_assets.source 값 중 TJ 출처 */
 export type TjImageSource = 'tj_song' | 'tj_album' | 'tj_singer';
+
+/**
+ * image_assets.source 전체. caa = Cover Art Archive의 release-group 표지(source_key는 release-group MBID).
+ * 늘릴 때 apps/web의 스키마 SQL check 제약도 함께 바꾼다(song-cover-search-schema.sql).
+ */
+export type SongImageSource = TjImageSource | 'caa';
 
 export interface TjImageCandidate {
   kind: SongImageKind;

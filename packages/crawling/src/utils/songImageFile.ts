@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import sharp from 'sharp';
 
-import type { TjImageCandidate } from './tjAlbumImage';
+import type { SongImageSource } from './tjAlbumImage';
 
 /**
  * 곡 이미지 파일 처리: 받기 → 진짜 이미지인지 확인 → WebP 압축 → Storage 경로 짓기.
@@ -17,10 +17,11 @@ const DOWNLOAD_TIMEOUT = 15000;
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
-const SOURCE_DIR: Record<TjImageCandidate['source'], string> = {
+const SOURCE_DIR: Record<SongImageSource, string> = {
   tj_song: 'tj/song',
   tj_album: 'tj/album',
   tj_singer: 'tj/singer',
+  caa: 'caa/release-group',
 };
 
 /**
@@ -92,7 +93,7 @@ export async function encodeWebp(input: Buffer): Promise<EncodedImage> {
  * TJ가 표지를 바꾸면 새 경로가 생기고 image_assets.path가 갈아끼워진다(song_images는 on update cascade).
  */
 export function buildStoragePath(
-  candidate: Pick<TjImageCandidate, 'source' | 'sourceKey'>,
+  candidate: { source: SongImageSource; sourceKey: string },
   data: Buffer,
 ) {
   const hash = createHash('sha256').update(data).digest('hex').slice(0, 8);

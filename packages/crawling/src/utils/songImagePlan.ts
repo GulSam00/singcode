@@ -1,4 +1,5 @@
 import {
+  type SongImageSource,
   type TjImageCandidate,
   type TjThumbnailCategory,
   categorizeTjThumbnail,
@@ -13,7 +14,8 @@ import { type ResolveSearchYmResult, isTjNewSongItem, resolveSearchYm } from './
  * 곡은 그 파일을 가리키게 한다. 같은 표지를 곡 수만큼 받지 않으니 TJ 요청과 Storage 용량이 함께 준다.
  */
 
-export const assetKey = (candidate: Pick<TjImageCandidate, 'source' | 'sourceKey'>) =>
+/** image_assets의 (source, source_key) 키. getImageAssetKeysDB와 같은 형식이다. */
+export const assetKey = (candidate: { source: SongImageSource; sourceKey: string }) =>
   `${candidate.source}:${candidate.sourceKey}`;
 
 export interface PlannedAsset {

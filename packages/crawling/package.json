@@ -23,6 +23,7 @@
     "song-images": "tsx src/cron/backfillSongImages.ts",
     "song-images-purge": "tsx src/cron/purgeSongImages.ts",
     "song-images-deezer": "tsx src/cron/findDeezerCovers.ts",
+    "song-images-caa": "tsx src/cron/backfillCaaCovers.ts",
     "finalize-artist": "tsx src/cron/finalizeArtistOfMonth.ts",
     "ig-recent-images": "tsx src/cron/makeInstagramRecentImages.ts",
     "ig-chart-images": "tsx src/cron/makeInstagramChartImages.ts",
