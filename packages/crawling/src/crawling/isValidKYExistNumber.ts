@@ -56,7 +56,10 @@ const prepareKyPage = async (page: Page): Promise<KyPageState> => {
 const isCookieChallenge = (html: string) => html.includes('/cupid.js');
 
 // 모든 탭이 함께 지키는 요청 간격. 동시 작업자가 여럿이어도 kysing에는 이 간격 이상으로만 요청한다.
-const MIN_INTERVAL_MS = Number(process.env.KY_MIN_INTERVAL_MS) || 1000;
+// 2026-12-30 실측: 1초 간격(분당 60회)이면 30~40번째 요청에서 HTTP 429 + Retry-After 600초로 막혔다. 분당 약 30회가 한도로 보여
+// 2.5초(분당 24회)로 둔다. 동시 작업자 수와 상관없이 이 간격이 전체 속도를 정한다.
+export const KY_MIN_INTERVAL_MS = Number(process.env.KY_MIN_INTERVAL_MS) || 2500;
+const MIN_INTERVAL_MS = KY_MIN_INTERVAL_MS;
 let nextSlot = 0;
 const waitForSlot = async () => {
   const now = Date.now();

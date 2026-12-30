@@ -283,7 +283,7 @@ export const parseFixLogRows = (rows: readonly (readonly string[])[]): KyFixLogE
 
 // ── 빈 번호 채우기(점검 미리보기 결과 그대로 저장) ───────────────────
 
-/** 점검 결과에서 번호 없는 곡에 찾은 번호(종류 candidate, 결과 "저장 예정") */
+/** 점검 결과에서 번호 없는 곡에 찾은 번호(종류 candidate·filled_rule, 결과 "저장 예정") */
 export interface KyAuditFill {
   songId: string;
   newNo: string;
@@ -295,7 +295,8 @@ export const pickAuditFills = (rows: readonly (readonly string[])[]): KyAuditFil
   latestBySong(
     rows.flatMap(row => {
       const [kind, result, songId, , , , , newNo] = row;
-      if (kind !== 'candidate' || result !== AUDIT_FILL_LABEL || !songId || !newNo) return [];
+      if (kind !== 'candidate' && kind !== 'filled_rule') return [];
+      if (result !== AUDIT_FILL_LABEL || !songId || !newNo) return [];
       return [{ songId, newNo }];
     }),
   );

@@ -3,7 +3,7 @@ import { freemem } from 'node:os';
 import { join } from 'node:path';
 import puppeteer, { Page } from 'puppeteer';
 
-import { checkKYNumber } from '@/crawling/isValidKYExistNumber';
+import { KY_MIN_INTERVAL_MS, checkKYNumber } from '@/crawling/isValidKYExistNumber';
 import { OUTCOME_LABEL, resolveJudge, toTsv } from '@/crawling/kyFinderDeps';
 import { type KyNumberOwner, describeChecks, findKyNumber } from '@/crawling/kyNumberFinder';
 import { deleteInvalidKYSongDB } from '@/supabase/deleteDB';
@@ -54,7 +54,7 @@ const MAX_MINUTES = readPositiveIntEnv(process.env.KY_AUDIT_MAX_MINUTES, 330);
 const LIMIT = readPositiveIntEnv(process.env.KY_AUDIT_LIMIT, Number.MAX_SAFE_INTEGER);
 const CONCURRENCY = Math.min(readPositiveIntEnv(process.env.KY_AUDIT_CONCURRENCY, 2), 4);
 const OUT_DIR = process.env.KY_AUDIT_OUT_DIR || 'out/ky-audit';
-const SECONDS_PER_PAGE = 4; // kysing 페이지 하나 (2026-12-29 실측)
+const SECONDS_PER_PAGE = 2; // kysing 문서 하나 (2026-12-30 실측, 그림·스크립트 뺀 뒤)
 // 한 탭으로 몇 시간씩 페이지를 열면 Chrome 메모리가 계속 늘어 실행 서버가 통째로 멈출 수 있다.
 // 이만큼 볼 때마다 탭을 닫고 새로 연다(쿠키는 브라우저에 남아 kysing 쿠키 검사를 다시 거치지 않는다).
 const TASKS_PER_PAGE = readPositiveIntEnv(process.env.KY_AUDIT_TASKS_PER_PAGE, 200);
@@ -223,6 +223,7 @@ const runTask = (task: KyAuditTask, ctx: AuditContext): Promise<TaskResult> => {
     case 'candidate':
       return fillMissing(task, ctx);
     case 'verified_rule':
+    case 'filled_rule':
     case 'no_candidate':
       throw new Error(`2단계 대상이 아님: ${task.kind}`);
   }
@@ -237,7 +238,12 @@ const main = async () => {
   const songs: KyAuditSong[] = await getAllSongsForKyAuditDB();
   const tasks = planKyAudit(songs, catalog);
   const counts = countByKind(tasks);
-  const estimate = estimateCheckMinutes(counts, SECONDS_PER_PAGE, CONCURRENCY);
+  // 요청 간격(KY_MIN_INTERVAL_MS)이 모든 작업자에 걸리므로, 동시 수로 나눈 페이지 시간과 간격 중 긴 쪽이 실제 속도다
+  const estimate = estimateCheckMinutes(
+    counts,
+    Math.max(SECONDS_PER_PAGE / CONCURRENCY, KY_MIN_INTERVAL_MS / 1000),
+    1,
+  );
 
   const summary = {
     generatedAt: new Date().toISOString(),
@@ -265,6 +271,34 @@ const main = async () => {
   const resultFile = join(OUT_DIR, 'results.tsv');
   const done = loadDone(doneFile);
   if (!existsSync(resultFile)) writeFileSync(resultFile, toTsv([RESULT_HEADER]));
+
+  // 규칙으로 찾은 번호(kysing 안 감)는 여기서 바로 결과에 "저장 예정"으로 남긴다. 저장은 ky-fix fill이 한다.
+  const ruleFills = tasks.filter(
+    (task): task is Extract<KyAuditTask, { kind: 'filled_rule' }> =>
+      task.kind === 'filled_rule' && !done.has(auditTaskKey(task.song)),
+  );
+  if (ruleFills.length > 0) {
+    appendFileSync(
+      resultFile,
+      toTsv(
+        ruleFills.map(task => [
+          task.kind,
+          OUTCOME_LABEL.save,
+          task.song.id,
+          task.song.title,
+          task.song.artist,
+          '',
+          `${task.kyTitle} / ${task.kySinger}`,
+          task.numKy,
+          'manana 규칙 일치(kysing 안 감)',
+          '',
+        ]),
+      ),
+    );
+    appendFileSync(doneFile, ruleFills.map(task => `${auditTaskKey(task.song)}\n`).join(''));
+    for (const task of ruleFills) done.add(auditTaskKey(task.song));
+    console.log(`🧩 규칙으로 찾은 번호 ${ruleFills.length}곡을 결과에 남김(저장은 ky-fix fill)`);
+  }
 
   const queue = kinds
     .flatMap(kind => tasks.filter(task => task.kind === kind))

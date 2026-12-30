@@ -163,7 +163,7 @@ auditKyNumbers.ts
   └─ fetchKyCatalog() + getAllSongsForKyAuditDB()   # songs 전체를 1,000행씩
   └─ planKyAudit()                                   # utils/kyAuditPlan.ts (순수 함수)
        번호 있음: verified_rule(규칙으로 일치, 끝) / suspect(애매) / not_in_catalog(manana에 없는 번호)
-       번호 없음: candidate(후보 있음) / no_candidate(끝)
+       번호 없음: filled_rule(규칙 일치 후보 하나, kysing 안 감) / candidate(후보 있음) / no_candidate(끝)
   └─ out/ky-audit/plan-summary.json                  # 집계와 2단계 예상 시간
   2단계 (오래 걸림, kysing 페이지당 약 4초, 동시 2)
   └─ suspect·not_in_catalog → checkKYNumber()        # 맞음이면 apply 때 verify_ky_songs 기록. 틀림은 리포트만(지우지 않음)
@@ -171,6 +171,10 @@ auditKyNumbers.ts
   └─ out/ky-audit/results.tsv, done.txt             # done.txt에 있는 곡은 다음 실행이 건너뛴다
 ```
 
+- **kysing은 분당 약 30회를 넘으면 HTTP 429 + Retry-After 600초로 막는다**(2026-12-30 실측, 1초 간격에서 30~40번째 요청). 요청 간격 기본값을
+  `KY_MIN_INTERVAL_MS`=2500(분당 24회)으로 둔다. 이 간격이 동시 작업자 수와 상관없이 전체 속도를 정한다.
+- **빈 번호도 규칙 일치면 kysing을 열지 않는다(`filled_rule`).** manana 후보 중 규칙 일치·feat 같음·다른 곡이 안 가진 번호가 딱 하나면
+  결과에 "저장 예정"으로 바로 남기고, 저장은 `ky-fix fill`이 한다. 둘 이상이면(같은 곡의 여러 반주 번호) kysing으로 가린다.
 - **규칙으로 일치한 번호는 kysing을 다시 열지 않는다.** manana 목록은 금영 자체 데이터를 옮긴 것이라, 제목·가수가 규칙으로 같으면 확인 끝이다.
   그래야 8만 곡이 며칠이 아니라 몇 시간에 끝난다. 애매한 곡만 kysing(공식)과 AI가 본다.
 - manana는 가수 이름을 표시 폭에서 잘라 보낸다("이찬원" → "이찬", "Lewis Capaldi" → "Lewis Capald", 점이 없을 때도 있음).

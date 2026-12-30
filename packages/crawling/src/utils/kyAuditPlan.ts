@@ -10,7 +10,10 @@ import { precheckSongMatch } from './songMatchPrecheck';
  *   - suspect         목록에 그 번호가 있는데 규칙으로 일치가 안 나옴 → kysing + AI로 확인
  *   - not_in_catalog  목록에 그 번호가 없음(manana 반영 전 신곡이거나 금영에서 내려간 번호) → kysing으로 확인
  * 번호가 없는 곡
- *   - candidate       목록에서 후보가 나옴(이미 다른 곡이 가진 번호 제외) → kysing으로 확인 후 저장
+ *   - filled_rule     목록에서 규칙으로 일치하는 후보가 딱 하나(feat 같음, 다른 곡이 안 가진 번호) → kysing 없이 저장 예정
+ *                     (2026-12-30: kysing이 분당 약 30회를 넘으면 10분씩 막아 전부 확인하면 수백 시간이 걸린다.
+ *                      기존 번호를 verified_rule로 끝내는 것과 같은 기준을 빈 번호에도 쓴다)
+ *   - candidate       그 밖에 후보가 나옴(이미 다른 곡이 가진 번호 제외) → kysing으로 확인 후 저장
  *   - no_candidate    후보 없음 → 끝. 번역 제목처럼 목록에서 못 찾는 곡은 매주 크롤링의 YouTube 단계가 맡는다
  *
  * manana 목록은 금영 자체 데이터를 옮긴 것이라 "제목·가수가 규칙으로 같다"면 kysing을 다시 열지 않는다.
@@ -28,6 +31,7 @@ export type KyAuditTask =
   | { kind: 'verified_rule'; song: KyAuditSong }
   | { kind: 'suspect'; song: KyAuditSong; kyTitle: string; kySinger: string }
   | { kind: 'not_in_catalog'; song: KyAuditSong }
+  | { kind: 'filled_rule'; song: KyAuditSong; numKy: string; kyTitle: string; kySinger: string }
   | { kind: 'candidate'; song: KyAuditSong; candidateNumbers: string[] }
   | { kind: 'no_candidate'; song: KyAuditSong };
 
@@ -39,6 +43,11 @@ export const NEEDS_CHECK: ReadonlySet<KyAuditKind> = new Set([
   'not_in_catalog',
   'candidate',
 ]);
+
+const toCredit = (ky: { title: string; singer: string }) => ({
+  title: ky.title,
+  artist: ky.singer,
+});
 
 export const classifyKyAuditSong = (
   song: KyAuditSong,
@@ -60,12 +69,30 @@ export const classifyKyAuditSong = (
       : { kind: 'suspect', song, kyTitle: entry.title, kySinger: entry.singer };
   }
 
-  const candidateNumbers = pickKyCandidates(song, lookupKyByTitle(catalog, song.title))
-    .map(candidate => candidate.no)
-    .filter(no => {
-      const owner = ownerByNumber.get(no);
+  const candidates = pickKyCandidates(song, lookupKyByTitle(catalog, song.title)).filter(
+    candidate => {
+      const owner = ownerByNumber.get(candidate.no);
       return !owner || owner === song.id;
-    });
+    },
+  );
+  const candidateNumbers = candidates.map(candidate => candidate.no);
+
+  // 규칙 일치 + 같은 버전(feat)인 후보가 정확히 하나면 확인 끝. 둘 이상이면(같은 곡 여러 반주 번호) kysing으로 가린다.
+  const ruleMatched = candidates.filter(
+    candidate =>
+      candidate.ruleMatch &&
+      !featCreditsDiffer(song, toCredit(untruncateMananaSong(song, candidate))),
+  );
+  if (ruleMatched.length === 1) {
+    const [only] = ruleMatched;
+    return {
+      kind: 'filled_rule',
+      song,
+      numKy: only!.no,
+      kyTitle: only!.title,
+      kySinger: only!.singer,
+    };
+  }
 
   return candidateNumbers.length > 0
     ? { kind: 'candidate', song, candidateNumbers }
@@ -90,6 +117,7 @@ export const planKyAudit = (songs: readonly KyAuditSong[], catalog: KyCatalog): 
 export const countByKind = (tasks: readonly KyAuditTask[]): Record<KyAuditKind, number> => {
   const counts: Record<KyAuditKind, number> = {
     verified_rule: 0,
+    filled_rule: 0,
     suspect: 0,
     not_in_catalog: 0,
     candidate: 0,
