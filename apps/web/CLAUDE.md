@@ -84,10 +84,6 @@ Three different Supabase clients for different contexts:
 
 Song searches go through `GET /api/open_songs/[type]/[param]` which proxies to `@repo/open-api`. Search types: `title`, `singer`, `composer`, `lyricist`, `no`, `release`, `popular`. The `brand` query param selects the karaoke brand.
 
-### AI Chat
-
-`POST /api/chat` proxies to OpenAI (using the `openai` package). Client-side in `src/lib/api/openAIchat.ts`, UI in `src/app/search/ChatBot.tsx`.
-
 ## Environment Variables
 
 Required in `.env` / `.env.development.local`:
@@ -96,7 +92,6 @@ Required in `.env` / `.env.development.local`:
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_URL` (server-only, used in legacy API client)
 - `SUPABASE_ANON_KEY` (server-only)
-- OpenAI key for chat feature
 
 ## Git Conventions
 
@@ -146,6 +141,6 @@ refactor : useSearchSong 훅 분리 - 곡 모달 저장 분리
 - `src/utils/isSuccessResponse.ts` — type guard for API responses
 - `src/utils/getErrorMessage.ts` — standardized error message extraction
 - shadcn/ui components are in `src/components/ui/` — 기능 변경은 금지하지만, 프로젝트 전역에 적용되는 사항(import 경로 통일, 프로젝트 컨벤션 맞춤 등)은 확인 후 수정 가능
-- `src/components/reactBits/` — custom animation components (AnimatedContent, SplitText, GradientText, Shuffle)
+- `src/components/reactBits/` — custom animation components (AnimatedContent, GradientText, Shuffle)
 - Global toast notifications use `sonner` (`<Toaster>` in layout)
 - Global modal dialog uses `useModalStore` + `<MessageDialog>` in layout

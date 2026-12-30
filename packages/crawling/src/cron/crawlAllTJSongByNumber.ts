@@ -1,3 +1,11 @@
+// TJ 번호 구간(START_NUMBER~END_NUMBER) 전수 크롤링. 수동 워크플로 crawl_tj_all_number.yml이 1만 단위 matrix로 돌린다.
+// recent-tj는 실행 시점의 최신곡 페이지만 보므로, 크롤링이 멈춘 기간에 페이지에서 내려간 신곡은
+// 이 스크립트로만 메울 수 있다 (docs/issues/20261124-0104-prune-unused-cron.md).
+//
+// 손으로 돌릴 때 (packages/crawling/ 에서, .env에 SUPABASE_URL·SUPABASE_KEY 필요):
+//   START_NUMBER=1 END_NUMBER=10000 pnpm tj-all-number
+//   옵션: TJ_CONCURRENCY(기본 5), TJ_DRY_RUN=true, TJ_RESET_PROGRESS=true
+//   진행 상태는 src/assets/tjAllNumberProgress.json, 변경 내역은 src/assets/tjAllNumberLog.txt (둘 다 gitignore)
 import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';

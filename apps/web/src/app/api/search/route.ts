@@ -4,8 +4,10 @@ import createClient from '@/lib/supabase/server';
 import { ApiResponse } from '@/types/apiRoute';
 import { SearchSong, Song } from '@/types/song';
 import { getAuthenticatedUser } from '@/utils/getAuthenticatedUser';
+import { SONG_IMAGE_SELECT, SongImageEmbed, toSongImageUrl } from '@/utils/songImage';
 
 interface DBSong extends Song {
+  song_images?: SongImageEmbed;
   tosings: {
     user_id: string;
   }[];
@@ -230,8 +232,8 @@ export async function GET(request: Request): Promise<NextResponse<ApiResponse<Se
     const supabase = await createClient();
 
     const selectClause = authenticated
-      ? `*, tosings(user_id), like_activities(user_id), save_activities(user_id)`
-      : `*`;
+      ? `*, ${SONG_IMAGE_SELECT}, tosings(user_id), like_activities(user_id), save_activities(user_id)`
+      : `*, ${SONG_IMAGE_SELECT}`;
 
     const result = await executeSearchQueries(supabase, selectClause, query, type, order, from, to);
 
@@ -259,6 +261,7 @@ export async function GET(request: Request): Promise<NextResponse<ApiResponse<Se
       num_tj: song.num_tj,
       num_ky: song.num_ky,
       badges: song.badges,
+      image_url: toSongImageUrl(song.song_images),
       isToSing: authenticated
         ? (song.tosings?.some(tosing => tosing.user_id === userId) ?? false)
         : false,

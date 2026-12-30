@@ -2,14 +2,17 @@ import { NextResponse } from 'next/server';
 
 import createClient from '@/lib/supabase/server';
 import { ApiResponse } from '@/types/apiRoute';
-import { ToSingSong } from '@/types/song';
+import { Song, ToSingSong } from '@/types/song';
 import { getAuthenticatedUser } from '@/utils/getAuthenticatedUser';
+import { SongImageEmbed, withSongImageUrl } from '@/utils/songImage';
 
 export async function GET(): Promise<NextResponse<ApiResponse<ToSingSong[]>>> {
   try {
     const supabase = await createClient();
     const userId = await getAuthenticatedUser(supabase);
 
+    // SongCard → SongSummary가 SongBadges를 그리므로 badges를 빼면 뱃지가 조용히 비어 보인다.
+    // (게스트 목록 api/songs/tosing/guest는 select('*')라 이미 들어 있다)
     const { data, error } = await supabase
       .from('tosings')
       .select(
@@ -22,12 +25,17 @@ export async function GET(): Promise<NextResponse<ApiResponse<ToSingSong[]>>> {
           title_ko,
           artist_ko,
           num_tj,
-          num_ky
+          num_ky,
+          badges,
+          song_images ( asset_path )
         )
       `,
       )
       .eq('user_id', userId)
-      .order('order_weight');
+      .order('order_weight')
+      .returns<
+        { order_weight: number; songs: (Song & { song_images?: SongImageEmbed }) | null }[]
+      >();
 
     if (error) {
       return NextResponse.json(
@@ -39,7 +47,14 @@ export async function GET(): Promise<NextResponse<ApiResponse<ToSingSong[]>>> {
       );
     }
 
-    return NextResponse.json({ success: true, data: data as unknown as ToSingSong[] });
+    // 곡이 지워진 행(songs null)은 카드로 그릴 수 없어 뺀다.
+    const toSingSongs: ToSingSong[] = data
+      .filter(
+        (row): row is typeof row & { songs: NonNullable<typeof row.songs> } => row.songs !== null,
+      )
+      .map(row => ({ order_weight: row.order_weight, songs: withSongImageUrl(row.songs) }));
+
+    return NextResponse.json({ success: true, data: toSingSongs });
   } catch (error) {
     if (error instanceof Error && error.cause === 'auth') {
       return NextResponse.json(

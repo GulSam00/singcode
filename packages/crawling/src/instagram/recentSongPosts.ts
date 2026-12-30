@@ -6,6 +6,8 @@ export interface InstaSong {
   artist_ko?: string | null;
   num_tj?: number | string | null;
   num_ky?: number | string | null;
+  /** 표지 파일의 Storage 경로(song_images.asset_path). 없으면 그래픽 타일로 그린다. */
+  cover_path?: string | null;
 }
 
 /** 일본곡(jpop)과 그 외(general)는 서로 다른 게시물로 나눠 만든다. */
@@ -23,8 +25,11 @@ export interface Post {
 
 /** 한 장에 담는 최대 곡 수. 카드 높이가 고정이라, 이 수만큼 곡이 꼭 맞게 들어가도록 잡았다. */
 export const MAX_SONGS_PER_SLIDE = 5;
-/** 인스타그램 캐러셀은 최대 10장이지만 길어지면 끝까지 넘기지 않아 게시물당 6장(30곡)으로 제한한다. */
-export const MAX_SLIDES = 6;
+/**
+ * 게시물당 최대 장 수. 인스타그램 API 캐러셀 한도(10장)까지 쓴다.
+ * 주 1회 게시라 한 주 신곡이 40~65곡(2026-10~12 실측, 일본곡 제외)이어서, 6장(30곡)이면 매주 절반 가까이 잘린다.
+ */
+export const MAX_SLIDES = 10;
 
 const KANA = /[぀-ヿ]/;
 

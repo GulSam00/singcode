@@ -1,3 +1,4 @@
+import { SongCardActionsProvider } from '@/components/songCard/SongCardActionsProvider';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
 import AddSongButton from './AddSongButton';
@@ -11,7 +12,9 @@ export default function HomePage() {
         <AddSongButton />
       </div>
       <ScrollArea className="min-h-0 flex-1 py-4">
-        <SongList />
+        <SongCardActionsProvider>
+          <SongList />
+        </SongCardActionsProvider>
       </ScrollArea>
     </div>
   );

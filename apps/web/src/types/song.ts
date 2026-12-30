@@ -44,6 +44,9 @@ export interface Song {
   // 값: 'MV' | 'MR' | 'LV' | '60' (packages/crawling 과 의도적으로 중복 정의)
   badges?: string[] | null;
 
+  // 앨범 표지(없으면 가수 사진) 공개 URL. API 라우트가 song_images에서 만들어 준다. null이면 이미지 없음.
+  image_url?: string | null;
+
   release?: string;
   created_at?: string;
 }
@@ -108,4 +111,12 @@ export interface AddListModalSong extends Song {
   id: string;
   song_id: string;
   user_id: string;
+}
+
+// 로그인 사용자가 곡을 담아 둔 상태(부를 곡·즐겨찾기·재생목록)를 id 목록으로 받는다.
+// 검색 결과(SearchSong)처럼 곡마다 계산해 주지 않는 화면(차트·최신곡·부를 곡)에서 쓴다.
+export interface SongUserStateIds {
+  toSingIds: string[];
+  likeIds: string[];
+  saveIds: string[];
 }

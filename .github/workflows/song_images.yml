@@ -1,0 +1,111 @@
+name: Song Images (TJ album covers)
+
+# 곡 앨범 표지를 TJ 신곡 API에서 받아 WebP로 줄여 Storage `song-images`에 올린다.
+# 이슈: docs/issues/20261227-2150-song-album-images.md
+# 지금은 수동 전용이다. 기본값은 드라이런(DB·Storage에 쓰지 않음)이고, 실제 저장은 apply를 켜야 한다.
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "tj = TJ 신곡 API 표지 저장 / caa-save = TJ에 표지 없는 곡에 Cover Art Archive 표지 저장(apply 꺼지면 드라이런) / deezer·caa = 매칭률 비교 드라이런(apply 무시)"
+        type: choice
+        options: [tj, caa-save, deezer, caa]
+        default: tj
+      apply:
+        description: "체크하면 Storage·DB에 실제로 쓴다. 비우면 드라이런(매칭 수·이미지 수·예상 용량만 출력)"
+        type: boolean
+        required: false
+        default: false
+      search_ym:
+        description: "조회 시작 월 YYYYMM (기본 201401 = 2014년~오늘 전체)"
+        required: false
+        default: "201401"
+      limit:
+        description: "tj: 새로 받을 이미지 수(1초 간격, 500장 ≈ 10분) / caa-save: 찾아 볼 곡 수(곡당 2~10초, 300곡 ≈ 30~50분)"
+        required: false
+        default: "500"
+      sample:
+        description: "드라이런에서 실제로 받아 압축해 볼 표본 수 (0이면 안 받음)"
+        required: false
+        default: "30"
+
+# 이 워크플로는 저장소에 push하지 않는다(DB·Storage만 갱신). 읽기 권한이면 충분하다.
+permissions:
+  contents: read
+
+# 두 실행이 겹치면 같은 이미지를 두 번 받는다. 진행 중인 실행은 취소하지 않고 기다린다.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  song-images:
+    runs-on: ubuntu-latest
+    # 드라이런은 1~2분. apply는 limit × 1초 남짓이다(3,000장이면 약 1시간).
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup crawling
+        uses: ./.github/actions/setup-crawling
+        with:
+          supabase-url: ${{ secrets.SUPABASE_URL }}
+          supabase-key: ${{ secrets.SUPABASE_KEY }}
+
+      # 입력값은 run에 직접 넣지 않고 env로 넘긴다(스크립트가 형식을 검증한다).
+      - name: Backfill song images
+        if: ${{ inputs.source == 'tj' }}
+        working-directory: packages/crawling
+        env:
+          SONG_IMAGE_APPLY: ${{ inputs.apply && 'true' || 'false' }}
+          SONG_IMAGE_SEARCH_YM: ${{ inputs.search_ym }}
+          SONG_IMAGE_LIMIT: ${{ inputs.limit }}
+          SONG_IMAGE_SAMPLE: ${{ inputs.sample }}
+        run: pnpm run song-images
+
+      # Cover Art Archive 표지 저장. 못 찾은 곡은 song_cover_searches에 남아 다음 실행이 건너뛴다.
+      # apply가 꺼져 있으면 검색·판정만 하고 쓰지 않는다. 대상은 금영 번호 있는 곡부터다.
+      - name: Save CAA covers
+        if: ${{ inputs.source == 'caa-save' }}
+        working-directory: packages/crawling
+        env:
+          SONG_IMAGE_APPLY: ${{ inputs.apply && 'true' || 'false' }}
+          SONG_IMAGE_CAA_LIMIT: ${{ inputs.limit }}
+        run: pnpm run song-images-caa
+
+      # 외부 출처 표지 찾기 드라이런. 금영 곡 중 표지 없는 수와 신곡·금영 표본의 매칭률을 낸다.
+      # Deezer는 약관상 저장할 수 없어 비교용이고, caa(MusicBrainz + Cover Art Archive)가 저장 후보다.
+      - name: Find covers (dry run)
+        if: ${{ inputs.source == 'deezer' || inputs.source == 'caa' }}
+        working-directory: packages/crawling
+        env:
+          SONG_IMAGE_COVER_SOURCE: ${{ inputs.source }}
+          SONG_IMAGE_DEEZER_KY_SAMPLE: ${{ inputs.sample }}
+        run: pnpm run song-images-deezer
+
+      # 결과를 실행 요약에 남긴다. 실패해도 남겨야 원인을 볼 수 있다.
+      - name: Write summary
+        if: always()
+        working-directory: packages/crawling
+        run: |
+          for f in src/assets/songImageLog.txt src/assets/deezerCoverLog.txt src/assets/caaCoverLog.txt src/assets/caaBackfillLog.txt; do
+            if [ -f "$f" ]; then
+              {
+                echo '```'
+                # 개별 실패 줄이 수천 개일 수 있어 요약에는 앞부분만 싣는다.
+                head -n 200 "$f"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+      # 드라이런 표본(WebP)을 내려받아 화질을 눈으로 확인할 수 있게 한다.
+      - name: Upload dry-run sample
+        if: ${{ !inputs.apply && inputs.source == 'tj' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: song-images-sample
+          path: packages/crawling/out/song-images-sample/
+          if-no-files-found: ignore
+          retention-days: 7

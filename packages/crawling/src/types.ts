@@ -1,11 +1,3 @@
-export interface ArgList {
-  url: string;
-  artist: string;
-  titleIndex: number;
-  tjIndex: number;
-  kyIndex: number;
-}
-
 export interface Song {
   id?: string;
   title: string;
@@ -15,12 +7,6 @@ export interface Song {
   release?: string | null;
   // TJ 반주 버전 뱃지. null이면 아직 수집 전, 빈 배열이면 수집했으나 뱃지 없음.
   badges?: string[] | null;
-}
-
-export interface TransSong extends Song {
-  isTitleJp: boolean;
-  isArtistJp: boolean;
-  type?: 'title' | 'artist';
 }
 
 export interface LogData<T> {
@@ -128,3 +114,47 @@ export interface JpopTranslationTarget {
   title_ko: string | null;
   artist_ko: string | null;
 }
+
+/**
+ * 금영 번호 수집 대상 (`get_ky_crawl_targets` RPC 결과).
+ * try_count가 null이면 처음 시도하는 곡, 숫자면 invalid_ky_songs에 이미 있는 재시도 곡이다.
+ */
+export interface KyCrawlTarget {
+  id: string;
+  title: string;
+  artist: string;
+  num_tj: string | null;
+  try_count: number | null;
+}
+
+/** 금영 번호 검증 대상 (`get_ky_verify_targets` RPC 결과). 번호가 있고 아직 검증 목록에 없는 곡. */
+export interface KyVerifyTarget {
+  id: string;
+  title: string;
+  artist: string;
+  num_ky: string;
+}
+
+/**
+ * 외부 페이지 조회 결과.
+ * error(페이지를 못 받음·타임아웃·차단)와 not_found(페이지는 떴는데 결과가 없음)를 구분해야
+ * 일시 장애를 영구 실패로 기록하거나 맞는 번호를 지우는 일을 막을 수 있다.
+ */
+export type ScrapeError = { status: 'error'; message: string };
+
+/** kysing.kr 번호 검색 + AI 일치 판정 결과 */
+export type KyNumberCheckResult =
+  | { status: 'match'; foundTitle: string; foundArtist: string }
+  | { status: 'mismatch'; foundTitle: string; foundArtist: string }
+  | { status: 'not_found' }
+  | ScrapeError;
+
+/**
+ * 금영 번호 저장 결과.
+ * duplicate는 `songs_num_ky_key` unique 위반(23505) — 그 번호를 다른 곡이 이미 가지고 있다는 뜻이라
+ * 일시 오류가 아니라 "이 곡의 번호가 아님"으로 봐야 한다.
+ */
+export type KySaveResult =
+  | { status: 'ok' }
+  | { status: 'duplicate' }
+  | { status: 'error'; message: string };

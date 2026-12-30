@@ -2,46 +2,68 @@ name: Crawl Recent TJ Songs
 
 on:
   schedule:
-    - cron: "0 14 * * *" # 한국 시간 23:00 실행 (UTC+9 → UTC 14:00)
+    # 매일 KST 23:17 (UTC 14:17). 정각은 GitHub 쪽 혼잡으로 늦게 시작하는 일이 잦아 피한다.
+    - cron: "17 14 * * *"
   workflow_dispatch:
+    inputs:
+      search_ym:
+        description: "조회 시작 월 YYYYMM (비우면 이번 달, 매달 1~3일은 지난달). 놓친 기간 복구용, 예: 202611"
+        required: false
+        default: ""
+
+# 이 워크플로는 저장소에 push하지 않는다(DB만 갱신). 읽기 권한이면 충분하다.
+permissions:
+  contents: read
+
+# 같은 워크플로가 겹쳐 돌지 않게 한다. 진행 중인 실행은 취소하지 않고, 새 실행은 끝날 때까지 대기한다.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   run-npm-task:
     runs-on: ubuntu-latest
+    # 평소 수 분. 표지 단계는 한 장에 약 2초라 월초(지난달부터 조회)에도 15분 안쪽이다.
+    # TJ 페이지가 멈춰도 6시간 기본 한도까지 돌지 않게 한다.
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Use Node.js 20
-        uses: actions/setup-node@v4
+      - name: Setup crawling
+        uses: ./.github/actions/setup-crawling
         with:
-          node-version: "20"
+          supabase-url: ${{ secrets.SUPABASE_URL }}
+          supabase-key: ${{ secrets.SUPABASE_KEY }}
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: 9
-          run_install: false
-
-      - name: Install dependencies
-        working-directory: packages/crawling
-        run: pnpm install
-
-      - name: Create .env file
-        working-directory: packages/crawling
-        run: |
-          echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" >> .env
-          echo "SUPABASE_KEY=${{ secrets.SUPABASE_KEY }}" >> .env
-
+      # TJ 월별 신곡 API로 searchYm부터 오늘까지의 신곡을 넣는다. 이미 있는 곡은 건너뛴다.
+      # 입력값은 run에 직접 넣지 않고 env로 넘긴다(스크립트가 YYYYMM 형식을 검증한다).
       - name: run crawl script - crawlRecentTJ.ts
         working-directory: packages/crawling
+        env:
+          RECENT_TJ_SEARCH_YM: ${{ github.event.inputs.search_ym }}
         run: pnpm run recent-tj
 
       # recent-tj가 넣는 신곡은 badges가 null이다. 그대로 두면 뱃지가 표시되지 않고,
       # badges is null을 판정 기준으로 쓰는 정리 스크립트가 신곡을 죽은 곡으로 오인한다.
+      # recent-tj가 실패해도(exit 1) 이미 쌓인 badges null 곡은 채울 수 있으므로 이어서 돈다.
       - name: run crawl script - crawlTjBadges.ts
+        if: ${{ !cancelled() }}
         working-directory: packages/crawling
         run: pnpm run tj-badges
+
+      # 신곡 앨범 표지를 WebP로 줄여 Storage에 올리고 song_images에 붙인다(이슈 20261227-2150).
+      # recent-tj와 같은 기간(current = KST 이번 달, 1~3일은 지난달)만 본다. 이미 붙은 곡은 건너뛰므로
+      # 평소에는 그날 신곡 몇십 장이다. TJ가 장르 그림을 나중에 표지로 바꾼 곡도 이 기간 안이면 따라 붙는다.
+      # continue-on-error인 이유: 표지는 있으면 좋은 것이지 신곡 수집의 조건이 아니다.
+      - name: run crawl script - backfillSongImages.ts
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        working-directory: packages/crawling
+        env:
+          SONG_IMAGE_APPLY: "true"
+          SONG_IMAGE_SEARCH_YM: ${{ github.event.inputs.search_ym || 'current' }}
+        run: pnpm run song-images
 
       - name: Upload badge log
         if: always()

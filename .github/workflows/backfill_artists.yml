@@ -2,40 +2,38 @@ name: Backfill Artists
 
 on:
   schedule:
-    - cron: "0 1 1 * *" # 매달 1일 KST 오전 10:00 실행 (UTC+9 → UTC 01:00) — 최근 35일치만 증분 반영
+    # 매달 1일 KST 10:47 (UTC 01:47) — 최근 35일치만 증분 반영.
+    # 정각을 피한다: 정각 예약은 GitHub 쪽 혼잡으로 몇 시간씩 늦게 시작하는 일이 잦다.
+    - cron: "47 1 1 * *"
   workflow_dispatch:
     inputs:
       since_days:
         description: "최근 N일 이내 등록된 곡만 대상으로 함 (비워두면 전체 곡 대상 백필)"
         required: false
 
+# 이 워크플로는 저장소에 push하지 않는다(DB만 갱신). 읽기 권한이면 충분하다.
+permissions:
+  contents: read
+
+# 같은 워크플로가 겹쳐 돌지 않게 한다. 진행 중인 실행은 취소하지 않고, 새 실행은 끝날 때까지 대기한다.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   run-npm-task:
     runs-on: ubuntu-latest
+    # 스케줄(35일치 증분)은 몇 분이면 끝난다. 전체 백필 수동 실행을 고려해 넉넉히 둔다.
+    timeout-minutes: 120
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Use Node.js 20
-        uses: actions/setup-node@v4
+      - name: Setup crawling
+        uses: ./.github/actions/setup-crawling
         with:
-          node-version: "20"
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: 9
-          run_install: false
-
-      - name: Install dependencies
-        working-directory: packages/crawling
-        run: pnpm install
-
-      - name: Create .env file
-        working-directory: packages/crawling
-        run: |
-          echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" >> .env
-          echo "SUPABASE_KEY=${{ secrets.SUPABASE_KEY }}" >> .env
+          supabase-url: ${{ secrets.SUPABASE_URL }}
+          supabase-key: ${{ secrets.SUPABASE_KEY }}
 
       # 스케줄 실행은 지난 한 달치만 증분 반영, 수동 실행은 입력값을 그대로 쓴다(비워두면 전체 백필).
       - name: Determine backfill window

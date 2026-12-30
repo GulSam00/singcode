@@ -1,0 +1,119 @@
+name: KY number audit (all songs, one-time)
+
+# songs 전체의 금영 번호를 한 번 점검한다 (pnpm ky-audit, 2026-12-29 사용자 요청).
+#   번호가 있으면 맞는지 검증, 없으면 금영에 있는지 찾기.
+# 수동 전용이다. 기본은 미리보기(DB에 쓰지 않음)이고, 결과(results.tsv·plan-summary.json)를 아티팩트로 남긴다.
+#
+# 한 번에 다 못 끝난다(kysing 확인이 수천~수만 곡, 곡당 약 4초). 실행마다 max_minutes만큼 하고 멈추며,
+# 끝낸 곡 목록(done.txt)을 Actions 캐시에 저장해 다음 실행이 이어서 본다. 미리보기와 저장은 캐시를 따로 쓴다.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "체크하면 저장한다(새 번호 → songs.num_ky, kysing에서 맞다고 확인된 기존 번호 → verify_ky_songs). 틀린 기존 번호는 지우지 않는다"
+        type: boolean
+        required: false
+        default: false
+      plan_only:
+        description: "체크하면 1단계(로컬 비교, 약 3분)만 하고 집계·예상 시간만 낸다"
+        type: boolean
+        required: false
+        default: false
+      kinds:
+        description: "2단계에서 볼 종류와 순서 (candidate=번호 없는 곡의 후보, suspect=애매한 기존 번호, not_in_catalog=manana에 없는 기존 번호)"
+        required: false
+        default: "candidate,suspect,not_in_catalog"
+      max_minutes:
+        description: "2단계 시간 예산(분). 작업 한도 360분보다 짧게"
+        required: false
+        default: "330"
+      concurrency:
+        description: "동시에 여는 kysing 페이지 수 (1~4). 금영 사이트 부담 때문에 2를 권장"
+        required: false
+        default: "2"
+      fresh:
+        description: "체크하면 이전 진행 기록을 무시하고 처음부터 본다"
+        type: boolean
+        required: false
+        default: false
+
+# 이 워크플로는 저장소에 push하지 않는다(DB만 갱신). 캐시 저장은 contents 권한과 상관없다.
+permissions:
+  contents: read
+
+# 두 실행이 겹치면 같은 곡을 두 번 보고 진행 기록이 엇갈린다. 진행 중인 실행은 취소하지 않고 기다린다.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  ky-audit:
+    runs-on: ubuntu-latest
+    # 작업 한도(360분) 안에서 끝나야 캐시 저장 단계까지 간다. 2단계 예산 330분 + 준비·정리.
+    timeout-minutes: 355
+
+    env:
+      MODE: ${{ inputs.apply && 'apply' || 'preview' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup crawling
+        uses: ./.github/actions/setup-crawling
+        with:
+          supabase-url: ${{ secrets.SUPABASE_URL }}
+          supabase-key: ${{ secrets.SUPABASE_KEY }}
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          puppeteer: "true" # kysing.kr 확인(checkKYNumber)이 Puppeteer로 페이지를 연다
+
+      # 이전 실행의 진행 기록(done.txt)과 결과를 되살린다. 미리보기·저장은 키 접두어로 나눈다.
+      - name: Restore progress
+        if: ${{ !inputs.fresh }}
+        uses: actions/cache/restore@v4
+        with:
+          path: packages/crawling/out/ky-audit
+          key: ky-audit-${{ env.MODE }}-${{ github.run_id }}
+          restore-keys: ky-audit-${{ env.MODE }}-
+
+      # 입력값은 run에 직접 넣지 않고 env로 넘긴다(스크립트가 형식을 검증한다).
+      - name: Audit KY numbers
+        working-directory: packages/crawling
+        env:
+          KY_AUDIT_APPLY: ${{ inputs.apply && 'true' || 'false' }}
+          KY_AUDIT_PLAN_ONLY: ${{ inputs.plan_only && 'true' || 'false' }}
+          KY_AUDIT_KINDS: ${{ inputs.kinds }}
+          KY_AUDIT_MAX_MINUTES: ${{ inputs.max_minutes }}
+          KY_AUDIT_CONCURRENCY: ${{ inputs.concurrency }}
+        run: pnpm run ky-audit
+
+      # 실패해도 저장한다. 중간까지 한 진행을 잃지 않기 위해서다.
+      - name: Save progress
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: packages/crawling/out/ky-audit
+          key: ky-audit-${{ env.MODE }}-${{ github.run_id }}
+
+      - name: Write summary
+        if: always()
+        working-directory: packages/crawling
+        run: |
+          if [ -f out/ky-audit/plan-summary.json ]; then
+            {
+              echo '```json'
+              cat out/ky-audit/plan-summary.json
+              echo '```'
+              if [ -f out/ky-audit/done.txt ]; then echo "끝낸 곡: $(wc -l < out/ky-audit/done.txt)"; fi
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ky-audit-${{ env.MODE }}
+          path: |
+            packages/crawling/out/ky-audit/plan-summary.json
+            packages/crawling/out/ky-audit/results.tsv
+          if-no-files-found: ignore
+          retention-days: 30

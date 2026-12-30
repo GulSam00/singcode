@@ -2,6 +2,8 @@ import * as cheerio from 'cheerio';
 
 import { TjChartItem } from '@/types';
 
+import { normalizeInvisible } from './normalizeInvisible';
+
 // TJ 곡 검색 페이지가 뱃지를 그릴 때 쓰는 클래스 → DB 저장용 코드
 // 예: <p class="ico mv">MV</p>
 // 한글 문구("60이상 반주기 전용곡")는 바뀔 수 있으므로 클래스를 기준으로 삼는다.
@@ -20,6 +22,11 @@ export interface TjBadgeRow {
   title: string;
   artist: string;
   badges: string[];
+  /**
+   * 메들리 검색으로 찾은 곡이면 true.
+   * 메들리의 artist 칸은 참여 가수 목록("여자친구,시크릿,...")이라 DB의 artist와 비교할 수 없다.
+   */
+  isMedley: boolean;
 }
 
 // 이상 상황을 호출부가 로그 파일에 기록할 수 있도록 사유를 구분해 돌려준다.
@@ -38,25 +45,49 @@ const MAX_RETRY = 3;
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-/** 번호 하나를 TJ에서 조회해 뱃지를 파싱한다. 일시적 실패는 지수 백오프로 3회까지 재시도한다. */
-export async function fetchBadgeRow(numTj: string): Promise<FetchBadgeResult> {
+async function fetchHtml(
+  url: string,
+): Promise<{ ok: true; html: string } | { ok: false; message: string }> {
   for (let attempt = 1; attempt <= MAX_RETRY; attempt++) {
     try {
-      const response = await fetch(buildBadgeSearchUrl(numTj), {
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT),
-      });
+      const response = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
-      return parseBadgeRow(await response.text(), numTj);
+      return { ok: true, html: await response.text() };
     } catch (error) {
       if (attempt === MAX_RETRY) {
-        return { status: 'fetch_failed', message: (error as Error).message };
+        return { ok: false, message: error instanceof Error ? error.message : String(error) };
       }
       await sleep(500 * 2 ** (attempt - 1)); // 0.5s → 1s → 2s
     }
   }
 
-  return { status: 'fetch_failed', message: 'unreachable' };
+  return { ok: false, message: 'unreachable' };
+}
+
+/**
+ * 번호 하나를 TJ에서 조회해 뱃지를 파싱한다. 일시적 실패는 지수 백오프로 3회까지 재시도한다.
+ *
+ * TJ의 곡번호 검색은 메들리를 돌려주지 않는다(메들리는 검색 결과의 별도 목록에만 나온다).
+ * 그래서 곡번호 검색에서 못 찾았고 제목을 알면, 메들리 검색으로 한 번 더 확인한다.
+ * 이 재확인 없이 not_found를 "TJ에서 사라진 곡"으로 쓰면 살아 있는 메들리가 삭제 대상이 된다.
+ */
+export async function fetchBadgeRow(numTj: string, title?: string): Promise<FetchBadgeResult> {
+  const numberSearch = await fetchHtml(buildBadgeSearchUrl(numTj));
+  if (!numberSearch.ok) return { status: 'fetch_failed', message: numberSearch.message };
+
+  const result = parseBadgeRow(numberSearch.html, numTj);
+  if (result.status !== 'not_found' || !title) return result;
+
+  const medleySearchTxt = toMedleySearchTxt(title);
+  if (!medleySearchTxt) return result;
+
+  const medleySearch = await fetchHtml(buildMedleySearchUrl(medleySearchTxt));
+  // 메들리 재확인이 실패했는데 not_found를 돌려주면 "없는 곡"으로 확정되어 버린다.
+  if (!medleySearch.ok)
+    return { status: 'fetch_failed', message: `medley: ${medleySearch.message}` };
+
+  return parseMedleyRow(medleySearch.html, numTj);
 }
 
 /** strType=16은 곡 번호 검색이다. 요청한 번호와 정확히 일치하는 행 하나만 돌아온다. */
@@ -66,6 +97,52 @@ export function buildBadgeSearchUrl(numTj: string) {
     `?pageNo=1&pageRowCnt=15&strSotrGubun=ASC&strSortType=&nationType=&strType=16` +
     `&searchTxt=${encodeURIComponent(numTj)}&strWord=Y`
   );
+}
+
+/**
+ * 메들리 검색어를 만든다. TJ 검색창은 공백을 지우고 보내며("댄스메들리 55"는 0건, "댄스메들리55"는 1건),
+ * DB 제목에 섞인 U+FE0F 같은 보이지 않는 문자도 검색을 깨뜨리므로 함께 지운다.
+ */
+export function toMedleySearchTxt(title: string) {
+  return normalizeInvisible(title).replace(/\s/g, '');
+}
+
+/** strType=32는 메들리 검색이다. 번호로는 검색되지 않아 제목으로 찾고, 결과에서 번호를 골라낸다. */
+export function buildMedleySearchUrl(searchTxt: string) {
+  return (
+    'https://www.tjmedia.com/song/accompaniment_search' +
+    `?pageNo=1&pageRowCnt=100&strSotrGubun=ASC&strSortType=&nationType=&strType=32` +
+    `&searchTxt=${encodeURIComponent(searchTxt)}&strWord=N`
+  );
+}
+
+/**
+ * 메들리 검색 결과에서 요청한 번호의 행을 찾는다.
+ * 메들리에는 MV·MR 같은 반주 버전 뱃지가 없으므로 badges는 빈 배열이다.
+ * (빈 배열로 저장해야 badges is null 대상에서 빠진다)
+ */
+export function parseMedleyRow(html: string, expectedNumTj: string): ParseBadgeResult {
+  const $ = cheerio.load(html);
+
+  const row = $('.grid-container.list.ico')
+    .filter(
+      (_, element) => $(element).find('.grid-item.pos-type .num2').text().trim() === expectedNumTj,
+    )
+    .first();
+
+  if (!row.length || !row.find('p.ico.medley').length) return { status: 'not_found' };
+
+  return {
+    status: 'ok',
+    unknownBadges: [],
+    row: {
+      numTj: expectedNumTj,
+      title: row.find('.medley-str').first().text().trim(),
+      artist: row.find('.grid-item.title').first().text().trim(),
+      badges: [],
+      isMedley: true,
+    },
+  };
 }
 
 /** BADGE_ORDER 순으로 정렬한다. 목록에 없는 값(신규 뱃지)은 뒤로 밀되 순서는 유지한다. */
@@ -121,6 +198,7 @@ export function parseBadgeRow(html: string, expectedNumTj: string): ParseBadgeRe
       title: row.find('.grid-item.title3 > .flex-box > p > span').first().text().trim(),
       artist: row.find('.grid-item.title4 span').first().text().trim(),
       badges: sortBadges(badges),
+      isMedley: false,
     },
   };
 }

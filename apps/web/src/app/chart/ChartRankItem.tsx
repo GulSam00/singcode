@@ -1,4 +1,7 @@
-import SongSummary from '@/components/SongSummary';
+'use client';
+
+import ExpandableSongCard from '@/components/songCard/ExpandableSongCard';
+import { useSongCardActions } from '@/components/songCard/SongCardActionsProvider';
 import { TjChartRankingSong } from '@/types/tjChart';
 import { cn } from '@/utils/cn';
 
@@ -17,18 +20,26 @@ const getRankStyle = (rank: number) => {
 
 // 허브 미리보기와 전체 보기가 같은 행 모양을 쓴다.
 export default function ChartRankItem({ item }: { item: TjChartRankingSong }) {
+  const { getUserState, toggleToSing, toggleLike, openSave } = useSongCardActions();
+
   return (
-    <div className="flex items-start gap-4 border-b px-4 py-3 last:border-0">
-      <div
-        className={cn(
-          'flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
-          getRankStyle(item.rank),
-        )}
-      >
-        {item.rank}
-      </div>
-      {/* 순위 뱃지와 같은 행이라 min-w-0이 없으면 긴 곡 제목·가수가 번호 영역을 밀어낸다 */}
-      <SongSummary song={item} className="min-w-0 flex-1" />
-    </div>
+    <ExpandableSongCard
+      variant="row"
+      song={item}
+      {...getUserState(item.id)}
+      onToggleToSing={toggleToSing}
+      onToggleLike={toggleLike}
+      onClickSave={openSave}
+      leading={
+        <div
+          className={cn(
+            'flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
+            getRankStyle(item.rank),
+          )}
+        >
+          {item.rank}
+        </div>
+      }
+    />
   );
 }

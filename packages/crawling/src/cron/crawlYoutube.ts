@@ -1,159 +1,192 @@
-import * as cheerio from 'cheerio';
-import puppeteer, { Browser, Page } from 'puppeteer';
+import puppeteer from 'puppeteer';
 
-import { getInvalidKYSongsDB, getSongsKyNullDB } from '@/supabase/getDB';
-import { postInvalidKYSongsDB } from '@/supabase/postDB';
-import { updateSongsKyDB } from '@/supabase/updateDB';
-import { Song } from '@/types';
+import { findOwnersInDb, resolveJudge } from '@/crawling/kyFinderDeps';
+import { type KyFindOutcome, describeChecks, findKyNumber } from '@/crawling/kyNumberFinder';
+import { searchKyYoutube } from '@/crawling/youtubeKySearch';
+import { deleteInvalidKYSongDB } from '@/supabase/deleteDB';
+import { getKyCrawlTargetsDB } from '@/supabase/getDB';
+import { upsertInvalidKYSongDB } from '@/supabase/postDB';
+import { updateSongKyNumDB } from '@/supabase/updateDB';
+import { KyCrawlTarget } from '@/types';
+import {
+  createDeadline,
+  decideCrawlAction,
+  decideSaveAction,
+  isWholeRunFailed,
+  readPositiveIntEnv,
+} from '@/utils/kyBatch';
+import { type KyCatalog, fetchKyCatalog } from '@/utils/kyCatalog';
+import { normalizeInvisible } from '@/utils/normalizeInvisible';
 
-import { isValidKYExistNumber } from '../crawling/isValidKYExistNumber';
+// num_ky가 빈 곡에 금영 번호를 찾아 채운다. 후보 순서는 2026-12-29 사용자 결정을 따른다.
+//   1. manana 금영 전체 목록에서 제목이 겹치는 곡 (실행 시작에 한 번 받는다)
+//   2. 없으면 YouTube @KARAOKEKY 채널 검색 결과 영상 여러 개(예전에는 첫 영상 하나만 봤다)
+// 어느 쪽이든 kysing.kr 번호 확인 + 규칙/AI 판정을 통과해야 저장한다(crawling/kyNumberFinder.ts).
+// 대상 선정·재시도 정책은 DB 함수 get_ky_crawl_targets(apps/web/ky-invalid-retry.sql)에 있다.
 
-// --- Constants ---
-const BASE_YOUTUBE_SEARCH_URL = 'https://www.youtube.com/@KARAOKEKY/search';
-// --- Helper Functions ---
+// 한 번에 처리할 최대 곡 수와 재시도 정책. 기본값은 이슈 20261217-2141 결정을 따른다.
+const LIMIT = readPositiveIntEnv(process.env.KY_CRAWL_LIMIT, 500);
+const RECENT_DAYS = readPositiveIntEnv(process.env.KY_RECENT_DAYS, 90);
+const RETRY_DAYS = readPositiveIntEnv(process.env.KY_RETRY_DAYS, 7);
+const MAX_TRIES = readPositiveIntEnv(process.env.KY_MAX_TRIES, 5);
+// YouTube 검색 결과에서 번호를 볼 영상 수. 유명한 옛 곡은 다른 가수 버전이 위에 뜬다(Creep → 로이킴, Let It Go → 효린).
+const YOUTUBE_RESULTS = readPositiveIntEnv(process.env.KY_YOUTUBE_RESULTS, 5);
+// 실행 시간 예산(분). 워크플로 timeout-minutes(60)보다 짧게 둔다. 남은 곡은 다음 주에 이어서 본다.
+const MAX_MINUTES = readPositiveIntEnv(process.env.KY_CRAWL_MAX_MINUTES, 50);
 
-/**
- * 텍스트에서 KY 노래방 번호를 추출합니다.
- */
-const extractKaraokeNumber = (title: string): string | null => {
-  const matchResult = title.match(/KY\.\s*(\d{2,5})\)/);
-  return matchResult ? matchResult[1] : null;
-};
+const toMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/**
- * 유튜브 검색 결과 페이지에서 노래 번호를 스크래핑합니다.
- */
-const scrapeSongNumber = async (page: Page, query: string): Promise<string | null> => {
-  const searchUrl = `${BASE_YOUTUBE_SEARCH_URL}?query=${encodeURIComponent(query)}`;
-
-  try {
-    // waitUntil을 통해 네트워크가 안정될 때까지 대기
-    // 30초 타임아웃 설정 (무한 대기 방지)
-    await page.goto(searchUrl, {
-      waitUntil: 'networkidle2',
-      // timeout: 0,
-    });
-
-    const html = await page.content();
-    const $ = cheerio.load(html);
-
-    const firstItem = $('ytd-video-renderer').first();
-
-    // 검색 결과가 없는 경우 처리
-    if (firstItem.length === 0) {
-      return null;
-    }
-
-    const title = firstItem.find('yt-formatted-string').first().text().trim();
-    return extractKaraokeNumber(title);
-  } catch (error) {
-    console.warn(`[Scraping Failed] Query: ${query}`, error);
-    return null;
-  }
-};
-
-/**
- * 성공한 데이터를 DB에 업데이트하고 로그를 남깁니다.
- */
-const handleSuccess = async (song: Song, kyNum: string) => {
-  const result = await updateSongsKyDB({ ...song, num_ky: kyNum });
-  // console.log(`[Update Success] ${song.title}: ${kyNum}`, result); // 로그 너무 많으면 주석 처리
-  // updateDataLog(result.success, 'crawlYoutubeSuccess.txt');
-};
-
-/**
- * 실패한 데이터를 Invalid DB에 저장하고 로그를 남깁니다.
- */
-const handleFailure = async (song: Song) => {
-  await postInvalidKYSongsDB(song);
-  // updateDataLog(false, 'crawlYoutubeFailed.txt'); // false 로그 처리 방식에 따라 수정 필요
-};
-
-// --- Main Logic ---
+/** 실패 목록 기록 사유 (로그용) */
+const failReason = (outcome: KyFindOutcome): string =>
+  outcome.status === 'no_candidate' ? '후보 없음 (manana·YouTube)' : '후보 모두 탈락';
 
 const main = async () => {
-  console.log('🚀 크롤링 작업을 시작합니다...');
+  let targets: KyCrawlTarget[];
+  try {
+    targets = await getKyCrawlTargetsDB({
+      limit: LIMIT,
+      recentDays: RECENT_DAYS,
+      retryDays: RETRY_DAYS,
+      maxTries: MAX_TRIES,
+    });
+  } catch (error) {
+    console.error('🔥 대상 조회(get_ky_crawl_targets) 실패:', error);
+    process.exitCode = 1;
+    return;
+  }
 
-  // 1. 브라우저 초기화
+  const retryCount = targets.filter(t => t.try_count !== null).length;
+  console.log(
+    `🎯 대상 ${targets.length}곡 (첫 시도 ${targets.length - retryCount}, 재시도 ${retryCount}) — ` +
+      `limit ${LIMIT}, 최근 ${RECENT_DAYS}일, ${RETRY_DAYS}일 간격, 최대 ${MAX_TRIES}회`,
+  );
+
+  if (targets.length === 0) return;
+
+  // manana 목록을 못 받으면 YouTube만으로 돈다(예전 동작). 목록 장애로 배치 전체를 멈추지 않는다.
+  let catalog: KyCatalog | null = null;
+  try {
+    catalog = await fetchKyCatalog();
+  } catch (error) {
+    console.warn(`⚠️ manana 목록을 못 받아 YouTube만 본다: ${toMessage(error)}`);
+  }
+  const emptyCatalog: KyCatalog = { byNumber: new Map(), byTitleKey: new Map() };
+
   const browser = await puppeteer.launch({
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'], // 리눅스 환경 호환성
+    args: ['--no-sandbox', '--disable-setuid-sandbox'], // Actions 우분투 환경 호환
   });
+
+  const counts = { success: 0, manana: 0, youtube: 0, fail: 0, skip: 0, dbError: 0 };
+  const judge = resolveJudge();
+  const planned = new Map<string, string>();
+  const deadline = createDeadline(MAX_MINUTES);
+  let processed = 0;
 
   try {
     const page = await browser.newPage();
+    // TJ 제목·가수에 섞인 U+200B·U+FE0F 같은 보이지 않는 문자가 YouTube 검색을 망친다.
+    // DB 값은 그대로 두고 검색어만 정리한다. AI 비교 쪽 정리는 checkKYNumber가 한다.
+    const youtube = (target: { title: string; artist: string }) =>
+      searchKyYoutube(
+        page,
+        `${normalizeInvisible(target.title)}-${normalizeInvisible(target.artist)}`,
+        YOUTUBE_RESULTS,
+      );
 
-    // 2. 데이터 가져오기
-    // Promise.all로 병렬 요청하여 대기 시간 단축
-    const [targetSongs, failedSongs] = await Promise.all([
-      getSongsKyNullDB(),
-      getInvalidKYSongsDB(),
-    ]);
-
-    console.log(`📊 ky가 null인 대상 곡: ${targetSongs.length}개`);
-    console.log(`🚫 이미 실패한 곡(유효하지 않은 KY 노래방 번호): ${failedSongs.length}개`);
-    console.log(`🎯 추가 가능한 최대 곡 개수: ${targetSongs.length - failedSongs.length}개`);
-
-    // 3. 최적화: 실패한 곡 ID를 Set으로 변환 (검색 속도 O(1)로 향상)
-    const failedSongIds = new Set(failedSongs.map(s => s.id));
-
-    let processedCount = 0;
-    let successCount = 0;
-
-    // 4. 순차 처리 루프
-    for (const song of targetSongs) {
-      processedCount++;
-      const query = `${song.title}-${song.artist}`;
-
-      // 4-1. 이미 실패했던 곡은 스킵
-      if (failedSongIds.has(song.id)) {
-        continue;
+    for (const [i, target] of targets.entries()) {
+      if (deadline.passed()) {
+        console.warn(
+          `⏱️ ${MAX_MINUTES}분 예산 소진 — 남은 ${targets.length - i}곡은 다음 실행에서 본다`,
+        );
+        break;
       }
+      processed++;
+      console.log(`[${i + 1}/${targets.length}] ${target.title} - ${target.artist}`);
 
-      console.log(`[${processedCount}/${targetSongs.length}] 검색 중: ${query}`);
-
-      // 4-2. 스크래핑 시도
-      const resultKyNum = await scrapeSongNumber(page, query);
-
-      if (!resultKyNum) {
-        // 검색 결과 없음 -> 실패 처리
-        console.log(`❌ 검색 결과 없음: ${query}`);
-        await handleFailure(song);
-        continue;
-      }
-
-      // 4-3. 번호 유효성 검증 (실제 존재하는 번호인지 2차 확인)
-      let isValid = false;
+      let outcome: KyFindOutcome;
       try {
-        isValid = await isValidKYExistNumber(page, resultKyNum, song.title, song.artist);
+        outcome = await findKyNumber(target, {
+          page,
+          judge,
+          catalog: catalog ?? emptyCatalog,
+          findOwners: findOwnersInDb,
+          planned,
+          youtube,
+        });
       } catch (error) {
-        console.error(`❌ 검증 중 에러 발생: ${query}`, error);
-        // 검증 에러 시 일단 실패 처리하거나 continue
+        // 번호 주인 조회(DB) 실패. 모르면 저장하지 않는다.
+        outcome = { status: 'error', message: `DB 조회 실패: ${toMessage(error)}`, checks: [] };
+      }
+      const detail = describeChecks(outcome.checks);
+      if (detail) console.log(`   후보: ${detail}`);
+
+      const action = decideCrawlAction(outcome);
+
+      if (action === 'skip') {
+        console.warn(
+          `⏭️ 일시 오류로 건너뜀 (기록 안 함): ${outcome.status === 'error' ? outcome.message : ''}`,
+        );
+        counts.skip++;
         continue;
       }
 
-      if (isValid) {
-        // 성공 처리
-        await handleSuccess(song, resultKyNum);
-        successCount++;
-        console.log(`✅ 업데이트 완료: ${resultKyNum}`);
+      if (action === 'fail' || outcome.status !== 'save') {
+        const ok = await upsertInvalidKYSongDB(target);
+        if (ok) counts.fail++;
+        else counts.dbError++;
+        console.log(`❌ ${failReason(outcome)} (시도 ${(target.try_count ?? 0) + 1}회)`);
+        continue;
+      }
+
+      const saved = await updateSongKyNumDB(target.id, outcome.numKy);
+      const saveAction = decideSaveAction(saved);
+
+      if (saveAction === 'fail') {
+        // 다른 곡이 이미 가진 번호(23505). 이 곡의 번호가 아니므로 불일치처럼 실패로 기록한다.
+        const ok = await upsertInvalidKYSongDB(target);
+        if (ok) counts.fail++;
+        else counts.dbError++;
+        console.log(
+          `❌ 번호 중복 — 다른 곡이 이미 가진 번호 ${outcome.numKy} (시도 ${(target.try_count ?? 0) + 1}회)`,
+        );
+        continue;
+      }
+
+      if (saveAction === 'dbError') {
+        // 저장 실패면 실패 목록에서 빼지도, 넣지도 않는다. 다음 실행 때 다시 찾는다.
+        counts.dbError++;
+        continue;
+      }
+
+      planned.set(outcome.numKy, target.id);
+      // 번호 저장이 성공했을 때만 실패 목록에서 뺀다.
+      const cleaned = target.try_count === null || (await deleteInvalidKYSongDB(target.id));
+      if (cleaned) {
+        counts.success++;
+        counts[outcome.source]++;
+        console.log(`✅ 업데이트 완료: ${outcome.numKy} (${outcome.source})`);
       } else {
-        // 유효하지 않은 번호 -> 실패 처리
-        await handleFailure(song);
-        console.log(`⚠️ 유효하지 않은 번호: ${resultKyNum}`);
+        counts.dbError++;
       }
     }
-
-    console.log('------------------------------------------------');
-    console.log(`🎉 모든 작업 완료! 총 성공: ${successCount}건`);
-  } catch (error) {
-    console.error('🔥 치명적인 에러 발생:', error);
   } finally {
-    // 5. 종료 처리: 에러가 나든 안 나든 브라우저는 반드시 닫음
     await browser.close();
-    console.log('🔒 브라우저 종료됨');
+  }
+
+  console.log('------------------------------------------------');
+  console.log(
+    `🎉 완료 — 성공 ${counts.success} (manana ${counts.manana}, YouTube ${counts.youtube}), ` +
+      `실패 기록 ${counts.fail}, 일시 오류 건너뜀 ${counts.skip}, DB 오류 ${counts.dbError}`,
+  );
+
+  if (isWholeRunFailed(processed, counts.skip + counts.dbError)) {
+    console.error('🔥 모든 곡이 오류로 끝났다. 사이트 차단이나 구조 변경을 확인할 것.');
+    process.exitCode = 1;
   }
 };
 
-// 스크립트 실행
-main();
+main().catch(error => {
+  console.error('🔥 치명적인 에러 발생:', error);
+  process.exitCode = 1;
+});

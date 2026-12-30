@@ -1,63 +1,89 @@
-import * as cheerio from 'cheerio';
-import { format } from 'date-fns';
+/**
+ * TJ 최신곡 수집 (pnpm recent-tj).
+ *
+ * TJ 월별 신곡 API(`utils/tjNewSong.ts`)로 searchYm부터 오늘까지의 신곡을 받아 songs에 넣는다.
+ * 이미 있는 곡(num_tj 기준)은 건너뛴다. release는 TJ 발매일(publishdate)이다.
+ *
+ * 환경변수
+ * - RECENT_TJ_SEARCH_YM: 조회 시작 월(YYYYMM). 기본은 KST 이번 달, 매달 1~3일은 지난달.
+ *   놓친 기간을 메울 때 지난달을 넣는다(예: 202611).
+ * - RECENT_TJ_DRY_RUN=true: DB에 쓰지 않고 넣을 곡만 출력한다(Supabase 환경변수 불필요).
+ *
+ * API 오류·응답 형식 불일치·0곡·insert 전부 실패면 exit code 1(Actions 빨간불). 이미 있는 곡은 실패가 아니다.
+ */
 import dotenv from 'dotenv';
-import puppeteer from 'puppeteer';
 
 import { postSongsDB } from '@/supabase/postDB';
-import { LogData, Song } from '@/types';
-import { parseNumber } from '@/utils/parseNumber';
-import { parseText } from '@/utils/parseString';
+import { Song } from '@/types';
+import { fetchTjNewSongs, mapTjNewSongItem, resolveSearchYm } from '@/utils/tjNewSong';
 
 dotenv.config();
 
-// const browser = await puppeteer.launch();
+const DRY_RUN = process.env.RECENT_TJ_DRY_RUN === 'true';
 
-// action 우분투 환경에서의 호환을 위해 추가
-const browser = await puppeteer.launch({
-  headless: true,
-  args: ['--no-sandbox', '--disable-setuid-sandbox'],
-});
+async function main() {
+  const resolved = resolveSearchYm(process.env.RECENT_TJ_SEARCH_YM);
+  if (!resolved.ok) {
+    console.error(`❌ ${resolved.reason}`);
+    process.exitCode = 1;
+    return;
+  }
+  const { searchYm } = resolved;
+  console.log(`📅 searchYm=${searchYm}${DRY_RUN ? ' (DRY RUN)' : ''}`);
 
-const page = await browser.newPage();
+  const fetched = await fetchTjNewSongs(searchYm);
+  if (fetched.status === 'error') {
+    console.error(`❌ TJ 신곡 API 실패: ${fetched.message}`);
+    process.exitCode = 1;
+    return;
+  }
 
-const url = 'https://www.tjmedia.com/song/recent_song';
+  const songs: Song[] = [];
+  let invalidCount = 0;
+  for (const item of fetched.items) {
+    const mapped = mapTjNewSongItem(item);
+    if (mapped.status === 'ok') {
+      songs.push(mapped.song);
+    } else {
+      invalidCount++;
+      console.warn(`⚠️ 건너뜀 — ${mapped.reason}`);
+    }
+  }
 
-await page.goto(url, {
-  waitUntil: 'networkidle2',
-  timeout: 0,
-});
+  const releases = songs.map(song => song.release ?? '').sort();
+  console.log(
+    `🎵 API 항목 ${fetched.items.length}개 → 유효 ${songs.length}곡, 형식 오류 ${invalidCount}개` +
+      (songs.length ? ` (발매일 ${releases[0]} ~ ${releases[releases.length - 1]})` : ''),
+  );
 
-const songs: Song[] = [];
+  // TJ 구조가 바뀌어 아무것도 못 읽었을 때 조용히 초록불로 끝나지 않게 한다.
+  if (songs.length === 0) {
+    console.error(
+      `❌ ${searchYm}부터 오늘까지 유효한 신곡이 0곡이다. API 응답이 바뀌었는지 확인한다.`,
+    );
+    process.exitCode = 1;
+    return;
+  }
 
-const html = await page.content();
+  if (DRY_RUN) {
+    songs.forEach(song =>
+      console.log(`  ${song.num_tj}\t${song.release}\t${song.title} - ${song.artist}`),
+    );
+    console.log(`🧪 DRY RUN — DB에 쓰지 않았다 (${songs.length}곡)`);
+    return;
+  }
 
-const $ = cheerio.load(html);
+  const result = await postSongsDB(songs);
 
-const today = new Date();
-const releaseDate = format(today, 'yyyy-MM-dd');
+  console.log('추가된 곡 : ', result.success);
+  if (result.failed.length) console.error('실패한 곡 : ', result.failed);
 
-const area = $('.chart-list-area');
-area.find('li.search-data-list').each((index, element) => {
-  const num = parseNumber($(element).find('.list-num').text().trim());
-  // title element의 두번째 p 찾기
-  const title = parseText($(element).find('.title3').find('p').eq(1).text().trim());
-  const artist = parseText($(element).find('.title4').text().trim());
+  // 넣으려 한 곡이 있는데 모두 진짜 실패했으면 DB 쪽 장애로 본다. 중복은 실패가 아니다.
+  const attempted = result.success.length + result.failed.length;
+  if (attempted > 0 && result.success.length === 0) {
+    console.error(`❌ insert ${attempted}건이 모두 실패했다.`);
+    process.exitCode = 1;
+  }
+}
 
-  songs.push({
-    title,
-    artist,
-    num_tj: num,
-    num_ky: null,
-    release: releaseDate,
-  });
-});
-
-const result: LogData<Song> = await postSongsDB(songs);
-
-console.log('성공 개수 : ', result.success.length);
-console.log('실패 개수 : ', result.failed.length);
-
-console.log('성공 데이터 : ', result.success);
-console.log('실패 데이터 : ', result.failed);
-
-await browser.close();
+await main();

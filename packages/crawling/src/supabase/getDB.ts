@@ -1,109 +1,53 @@
 import { VoteRow } from '@repo/constants';
 
+import type { ChartDbSong } from '@/instagram/chartPosts';
 import {
   ArtistBackfillSongRow,
   ArtistImageTarget,
   JpopTranslationTarget,
-  TransSong,
+  KyCrawlTarget,
+  KyVerifyTarget,
 } from '@/types';
-import { containsJapanese } from '@/utils/parseString';
 
 import { getClient } from './getClient';
 
-export async function getSongsJpnDB() {
+export interface KyCrawlTargetOptions {
+  limit: number;
+  recentDays: number;
+  retryDays: number;
+  maxTries: number;
+}
+
+/**
+ * 금영 번호 수집 대상. 고르는 규칙은 DB 함수 `get_ky_crawl_targets`(apps/web/ky-invalid-retry.sql)에 있다.
+ * num_ky가 비어 있고, 실패 목록에 없거나(첫 시도) 최근 곡이면서 재시도 간격·횟수 조건을 만족하는 곡을 최신순으로.
+ * 예전처럼 songs와 invalid_ky_songs를 통째로 받아 메모리에서 거르면 PostgREST 1,000행 제한에 잘린다.
+ */
+export async function getKyCrawlTargetsDB(options: KyCrawlTargetOptions): Promise<KyCrawlTarget[]> {
   const supabase = getClient();
 
-  // artist 정렬
-  const { data, error } = await supabase
-    .from('songs')
-    .select('id, title, artist, num_tj, num_ky')
-    .order('title', { ascending: false });
-
-  if (error) throw error;
-
-  const hasJapaneseData: TransSong[] = [];
-
-  data.forEach(song => {
-    const newSong: TransSong = { ...song, isTitleJp: false, isArtistJp: false };
-    // if (song.title && containsJapanese(song.title)) {
-    //   // song 속성 추가
-    //   newSong.isTitleJp = true;
-    // }
-    if (song.artist && containsJapanese(song.artist)) {
-      newSong.isArtistJp = true;
-    }
-    if (newSong.isTitleJp || newSong.isArtistJp) {
-      hasJapaneseData.push(newSong);
-    }
+  const { data, error } = await supabase.rpc('get_ky_crawl_targets', {
+    p_limit: options.limit,
+    p_recent_days: options.recentDays,
+    p_retry_days: options.retryDays,
+    p_max_tries: options.maxTries,
   });
 
-  return hasJapaneseData;
+  if (error) throw error;
+
+  // 생성된 DB 타입이 없어 rpc 결과는 any다. 반환 열은 SQL 함수의 returns table과 맞춘다.
+  return (data ?? []) as KyCrawlTarget[];
 }
 
-export async function getSongsKyNullDB(max: number = 100000) {
+/** 금영 번호 검증 대상. num_ky가 있고 verify_ky_songs에 없는 곡 (`get_ky_verify_targets`). */
+export async function getKyVerifyTargetsDB(limit: number): Promise<KyVerifyTarget[]> {
   const supabase = getClient();
 
-  const { data, error } = await supabase
-    .from('songs')
-    .select('id, title, artist, num_tj, num_ky')
-    .is('num_ky', null) // num_ky가 null인 데이터만 가져옴
-    .order('created_at', { ascending: false }) // 최근 생성한 데이터 순으로 정렬 (getSongsKyNotNullDB 동시 호출 시 충돌을 피하기 위함)
-    .limit(max); // Supabase 쿼리 안에서의 한계를 넘을 수는 없음
+  const { data, error } = await supabase.rpc('get_ky_verify_targets', { p_limit: limit });
 
   if (error) throw error;
 
-  return data;
-}
-
-export async function getSongsKyNotNullDB(max: number = 100000) {
-  const supabase = getClient();
-
-  const { data, error } = await supabase
-    .from('songs')
-    .select('id, title, artist, num_tj, num_ky')
-    .not('num_ky', 'is', null) // num_ky가 null이 아닌 데이터만 가져옴
-    .order('updated_at', { ascending: true })
-    .limit(max); // Supabase 쿼리 안에서의 한계를 넘을 수는 없음
-
-  if (error) throw error;
-
-  return data;
-}
-
-export async function getInvalidKYSongsDB(): Promise<
-  { id: string; title: string; artist: string }[]
-> {
-  const supabase = getClient();
-
-  const { data, error } = await supabase.from('invalid_ky_songs').select('*');
-
-  if (error) throw error;
-
-  return data;
-}
-
-export async function getVerifyKySongsDB(): Promise<Set<string>> {
-  const supabase = getClient();
-
-  const { data, error } = await supabase.from('verify_ky_songs').select('id');
-
-  if (error) throw error;
-
-  return new Set(data.map(row => row.id));
-}
-
-export async function getSongsAllDB(max: number = 100000) {
-  const supabase = getClient();
-
-  const { data, error } = await supabase
-    .from('songs')
-    .select('id, title, artist')
-    .order('created_at', { ascending: false })
-    .limit(max);
-
-  if (error) throw error;
-
-  return data;
+  return (data ?? []) as KyVerifyTarget[];
 }
 
 // num_tj 기준 매칭을 위해 전체 곡을 num_tj 포함하여 조회
@@ -317,4 +261,97 @@ export async function getArtistVotesByMonthDB(month: string): Promise<VoteRow[]>
   if (error) throw error;
 
   return data ?? [];
+}
+
+/**
+ * TJ 번호로 곡을 찾는다(인스타 인기곡 이미지용). 차트 API에 없는 한국어 표기와 금영 번호를 붙이는 데 쓴다.
+ * 한 번에 장르 하나의 10곡만 물으므로 PostgREST 행 제한에 걸리지 않는다.
+ */
+export async function getSongsByNumTjDB(numTjs: readonly string[]): Promise<ChartDbSong[]> {
+  if (numTjs.length === 0) return [];
+
+  const { data, error } = await getClient()
+    .from('songs')
+    .select('id, title, artist, title_ko, artist_ko, num_tj, num_ky')
+    .in('num_tj', [...numTjs]);
+
+  if (error) throw error;
+  return (data ?? []) as ChartDbSong[];
+}
+
+/** 이 금영 번호들을 이미 가진 곡. 번호 중복(songs_num_ky_key) 저장 실패를 미리 피하고, 어느 곡이 가졌는지 보여 주려고 쓴다. */
+export async function getSongsByNumKyDB(
+  numKys: readonly string[],
+): Promise<Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_tj' | 'num_ky'>[]> {
+  if (numKys.length === 0) return [];
+
+  const { data, error } = await getClient()
+    .from('songs')
+    .select('id, title, artist, num_tj, num_ky')
+    .in('num_ky', [...numKys]);
+
+  if (error) throw error;
+  return (data ?? []) as Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_tj' | 'num_ky'>[];
+}
+
+/** PostgREST가 한 번에 주는 최대 행 수. 이보다 크게 limit을 줘도 잘린다. */
+const SONGS_PAGE_SIZE = 1000;
+
+/**
+ * 금영 번호 전체 점검용으로 songs 전부를 받는다(2026-12 기준 약 8만 곡 → 80번 요청).
+ * id 순서로 range를 넘긴다. 한 페이지라도 실패하면 예외 — 일부만 보고 점검하면 결과가 틀린다.
+ */
+export async function getAllSongsForKyAuditDB(): Promise<
+  Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_ky'>[]
+> {
+  const supabase = getClient();
+  const rows: Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_ky'>[] = [];
+
+  for (let from = 0; ; from += SONGS_PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('songs')
+      .select('id, title, artist, num_ky')
+      .order('id', { ascending: true })
+      .range(from, from + SONGS_PAGE_SIZE - 1);
+
+    if (error) throw error;
+    const page = (data ?? []) as Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_ky'>[];
+    rows.push(...page);
+    if (page.length < SONGS_PAGE_SIZE) break;
+  }
+  return rows;
+}
+
+/** in() 필터는 쿼리스트링에 실리므로 값을 이만큼씩 나눠 보낸다. */
+const IN_FILTER_CHUNK = 100;
+
+/**
+ * 곡 id로 지금의 금영 번호를 받는다(ky-fix가 고치기 직전에 다시 확인하는 용도).
+ * 한 묶음이라도 실패하면 예외 — 지금 값을 모르는 곡은 고치지 않는다.
+ */
+export async function getSongsKyByIdsDB(
+  ids: readonly string[],
+): Promise<Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_ky'>[]> {
+  const supabase = getClient();
+  const rows: Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_ky'>[] = [];
+
+  for (let i = 0; i < ids.length; i += IN_FILTER_CHUNK) {
+    const { data, error } = await supabase
+      .from('songs')
+      .select('id, title, artist, num_ky')
+      .in('id', ids.slice(i, i + IN_FILTER_CHUNK));
+
+    if (error) throw error;
+    rows.push(...((data ?? []) as Pick<ChartDbSong, 'id' | 'title' | 'artist' | 'num_ky'>[]));
+  }
+  return rows;
+}
+
+/** getSongsByNumKyDB를 100개씩 나눠 부른다. 번호가 많아도 URL 길이 제한에 걸리지 않는다. */
+export async function getSongsByNumKyChunkedDB(numKys: readonly string[]) {
+  const rows: Awaited<ReturnType<typeof getSongsByNumKyDB>> = [];
+  for (let i = 0; i < numKys.length; i += IN_FILTER_CHUNK) {
+    rows.push(...(await getSongsByNumKyDB(numKys.slice(i, i + IN_FILTER_CHUNK))));
+  }
+  return rows;
 }

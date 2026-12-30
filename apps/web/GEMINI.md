@@ -22,7 +22,6 @@ This is the main Next.js web application for SingCode. It serves as the frontend
 
 - **Drag & Drop:** `@dnd-kit` is used for interaction.
 - **Physics Engine:** `matter-js` is used for specific visual effects.
-- **AI Integration:** `openai` SDK is integrated for AI-related features.
 - **Analytics:** PostHog, Vercel Analytics/Speed Insights.
 
 ## Coding Conventions & Guidelines
