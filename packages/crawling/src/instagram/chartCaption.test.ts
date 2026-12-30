@@ -72,6 +72,9 @@ describe('buildChartCaption', () => {
       posts: [post(StrType.All, top10()), post(StrType.Jpop, top10())],
     });
     expect(caption.split('\n')[0]).toBe(buildChartCaptionHeadline(period));
+    expect(caption).toContain(
+      '지난주 노래방에서는 어떤 노래가 인기였을까요?\n장르별 TOP 5를 모았어요!',
+    );
     expect(caption.indexOf('[종합]')).toBeLessThan(caption.indexOf('[JPOP]'));
     expect(caption).toContain(`${CHART_CAPTION_TOP_N}. 노래5 - 가수5 · TJ 50005 / KY 40005`);
     expect(caption).not.toContain(`${CHART_CAPTION_TOP_N + 1}. 노래6`);

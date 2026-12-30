@@ -65,6 +65,53 @@ export interface CaptionSong {
   num_ky?: number | string | null;
 }
 
+/** 신곡·인기곡 캡션이 함께 쓰는 맺음말. */
+export const CAPTION_CLOSING =
+  '다른 곡 번호가 궁금하면 프로필 링크의 싱코드에서 찾아보세요. 부를 곡도 저장해 둘 수 있어요.';
+
+/** 곡 목록을 이 수만큼 끊어 빈 줄을 넣는다. 40곡 넘게 쉼 없이 이어지면 읽다가 위치를 잃는다. */
+export const SONG_GROUP_SIZE = 5;
+
+/** 드라마·애니·광고 삽입곡 설명으로 보는 괄호 내용. 곡을 찾는 데 필요 없고 일본곡 줄을 길고 어지럽게 만든다. */
+const TIE_IN_PATTERN =
+  /OST|O\.S\.T|\b(?:OP|ED|CM)\b|드라마|애니|영화|극장판|ドラマ|アニメ|映画|劇場版|主題歌|挿入歌/i;
+
+/**
+ * 최상위 괄호 묶음 중 삽입곡 설명(TIE_IN_PATTERN)인 것만 뺀다. 괄호 안에 괄호가 있어도("(Frozen(겨울왕국) OST)") 통째로 본다.
+ * "(Feat. …)"처럼 설명이 아닌 괄호와 괄호 밖 글자는 그대로 둔다. 다 지워져 비면 원문을 돌려준다.
+ */
+export function stripTieIn(text: string): string {
+  let result = '';
+  let depth = 0;
+  let group = '';
+  for (const char of text) {
+    if (char === '(' || char === '（') {
+      if (depth === 0) group = '';
+      depth += 1;
+      group += char;
+      continue;
+    }
+    if (depth > 0) {
+      group += char;
+      if (char === ')' || char === '）') {
+        depth -= 1;
+        if (depth === 0 && !TIE_IN_PATTERN.test(group)) result += group;
+      }
+      continue;
+    }
+    result += char;
+  }
+  // 닫히지 않은 괄호는 설명인지 알 수 없으니 그대로 붙인다.
+  if (depth > 0) result += group;
+  const cleaned = result.replace(/\s{2,}/g, ' ').trim();
+  return cleaned || text;
+}
+
+export interface SongLineOptions {
+  /** 제목의 드라마·애니 삽입곡 설명 괄호를 뺀다(일본 신곡 본문). 원어 제목은 인스타 검색에 걸리도록 남는다. */
+  stripTieIn?: boolean;
+}
+
 const trimNumber = (value: CaptionSong['num_tj']): string =>
   value == null ? '' : String(value).trim();
 
@@ -73,8 +120,9 @@ const trimNumber = (value: CaptionSong['num_tj']): string =>
  * 원어를 앞에 두는 이유는 인스타 검색이 캡션 원문을 잡기 때문이다. 두 번호를 함께 써서 어느 노래방이든 이 줄로 찾게 한다.
  * 없는 번호는 "KY -"로 남기지 않고 통째로 뺀다(2026-12-30 사용자 결정, 이미지는 칸이 있어 "-"로 둔다).
  */
-export const formatSongLine = (song: CaptionSong): string => {
-  const title = withKorean(song.title, song.title_ko);
+export const formatSongLine = (song: CaptionSong, options: SongLineOptions = {}): string => {
+  const clean = (text: string) => (options.stripTieIn ? stripTieIn(text) : text);
+  const title = withKorean(clean(song.title), song.title_ko ? clean(song.title_ko) : song.title_ko);
   const artist = withKorean(song.artist, song.artist_ko);
   const numbers = [
     ['TJ', trimNumber(song.num_tj)],
@@ -93,24 +141,27 @@ export const formatSongLine = (song: CaptionSong): string => {
 export function buildCaption(input: CaptionInput): string {
   const { kind, period, total, omittedCount, slides } = input;
   const songs = slides.flat();
-  const subject = kind === 'jpop' ? 'J-POP 신곡' : '신곡';
-
+  const range = formatPeriodLabel(period.from, period.to);
+  // 제목에 날짜가 이미 있으니 본문은 "지난주"로 받는다. 한 주 단위가 아닌 기간(제목이 날짜 범위)일 때만 날짜를 쓴다.
+  const when = formatPeriodTitle(period.from, period.to) === range ? `${range} 동안` : '지난주';
+  const what = kind === 'jpop' ? `J-POP ${total}곡이` : `신곡 ${total}곡이`;
   const head = [
     buildCaptionHeadline(input),
     '',
-    `${formatPeriodLabel(period.from, period.to)} 동안 노래방에 새로 들어온 ${subject} ${total}곡이에요.`,
-    '노래방 가기 전에 번호 저장해 두세요!',
+    `${when} 노래방에 ${what} 새로 들어왔어요.`,
+    '부르고 싶은 곡이 있다면 저장해 뒀다가 노래방에서 꺼내 보세요!',
     '',
   ];
-  const tail = [
-    '',
-    '번호 검색과 부를 곡 저장은 프로필 링크의 싱코드(singcode.kr)에서 할 수 있어요.',
-    '',
-    HASHTAGS[kind].slice(0, MAX_HASHTAGS).join(' '),
-  ];
+  const tail = ['', CAPTION_CLOSING, '', HASHTAGS[kind].slice(0, MAX_HASHTAGS).join(' ')];
+  const lineOptions: SongLineOptions = { stripTieIn: kind === 'jpop' };
 
   const compose = (shownCount: number): string => {
-    const lines = songs.slice(0, shownCount).map(formatSongLine);
+    const lines = songs
+      .slice(0, shownCount)
+      .flatMap((song, index) => [
+        ...(index > 0 && index % SONG_GROUP_SIZE === 0 ? [''] : []),
+        formatSongLine(song, lineOptions),
+      ]);
     const hidden = omittedCount + (songs.length - shownCount);
     if (hidden > 0) lines.push(`외 ${hidden}곡`);
     return [...head, ...lines, ...tail].join('\n');
@@ -134,7 +185,7 @@ export function buildAltText(
   const label = formatPeriodTitle(input.period.from, input.period.to);
   const subject = input.kind === 'jpop' ? 'J-POP 신곡' : '신곡';
   const prefix = `${EDITION_PREFIX[input.edition]}노래방 ${subject} ${label} (${pageIndex + 1}/${pageCount}): `;
-  const body = songs.map(formatSongLine).join(', ');
+  const body = songs.map(song => formatSongLine(song)).join(', ');
   const text = prefix + body;
   return text.length <= ALT_TEXT_LIMIT ? text : `${text.slice(0, ALT_TEXT_LIMIT - 1)}…`;
 }
