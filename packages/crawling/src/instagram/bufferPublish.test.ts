@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { BufferPostSummary } from './buffer';
-import { findDuplicate, planStorySchedule, toStoryHeadline } from './bufferPublish';
+import { findDuplicate, planStorySchedule } from './bufferPublish';
 import { toStoryFileName } from './manifest';
 
 const post = (id: string, text: string, dueAt: string | null = null): BufferPostSummary => ({
@@ -12,6 +12,7 @@ const post = (id: string, text: string, dueAt: string | null = null): BufferPost
 });
 
 const HEADLINE = '🎤 노래방 신곡 | 12월 4주차 (12.20–26)';
+const STORY_HEADLINE = '노래방 신곡 | 12월 4주차';
 
 describe('findDuplicate', () => {
   it('본문 첫 줄이 같은 게시물을 찾는다', () => {
@@ -29,8 +30,8 @@ describe('findDuplicate', () => {
 
   it('포스트와 스토리는 서로를 중복으로 보지 않는다', () => {
     const recent = [post('feed', `${HEADLINE}\n본문`)];
-    expect(findDuplicate(recent, toStoryHeadline(HEADLINE))).toBeUndefined();
-    expect(findDuplicate([post('story', toStoryHeadline(HEADLINE))], HEADLINE)).toBeUndefined();
+    expect(findDuplicate(recent, STORY_HEADLINE)).toBeUndefined();
+    expect(findDuplicate([post('story', STORY_HEADLINE)], HEADLINE)).toBeUndefined();
   });
 });
 
