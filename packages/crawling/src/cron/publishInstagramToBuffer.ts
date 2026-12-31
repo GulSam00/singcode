@@ -8,6 +8,7 @@ import {
   buildAltText,
   buildCaption,
   buildCaptionHeadline,
+  buildStoryHeadline,
   toCaptionInput,
 } from '../instagram/caption';
 import { Manifest, manifestFileName } from '../instagram/manifest';
@@ -63,10 +64,17 @@ async function main() {
       caption: buildCaption(captionInput),
       images: post.files.map((file, index) => ({ path: join(dir, file), altText: altText(index) })),
       // 스토리 이미지를 만든 실행이면 같은 장을 스토리로도 올린다(포스트와 같은 시각).
-      storyImages: post.storyFiles?.map((file, index) => ({
-        path: join(dir, file),
-        altText: altText(index),
-      })),
+      ...(post.storyFiles?.length
+        ? {
+            story: {
+              headline: buildStoryHeadline(captionInput),
+              images: post.storyFiles.map((file, index) => ({
+                path: join(dir, file),
+                altText: altText(index),
+              })),
+            },
+          }
+        : {}),
     };
   });
 

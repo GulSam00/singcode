@@ -51,6 +51,19 @@ export const buildCaptionHeadline = ({
   return `🎤 ${EDITION_PREFIX[edition]}노래방 ${subject} | ${label}`;
 };
 
+/**
+ * 스토리의 Buffer 본문. 인스타 화면에는 안 보이지만 Buffer 목록에서 이 줄로 스토리를 알아본다.
+ * 사용자가 정한 양식(2026-12-31): "노래방 신곡 | 12월 4주차". 이모지와 날짜 범위가 없어 포스트 첫 줄과 겹치지 않는다.
+ */
+export const buildStoryHeadline = ({
+  edition,
+  kind,
+  period,
+}: Pick<CaptionInput, 'edition' | 'kind' | 'period'>): string => {
+  const subject = kind === 'jpop' ? 'J-POP 신곡' : '신곡';
+  return `${EDITION_PREFIX[edition]}노래방 ${subject} | ${formatPeriodTitle(period.from, period.to)}`;
+};
+
 /** 번역 표기가 원어와 다를 때만 괄호로 덧붙인다. "Lemon"처럼 그대로인 번역은 붙이지 않는다. */
 const withKorean = (original: string, korean?: string | null): string =>
   korean && korean !== original ? `${original} (${korean})` : original;

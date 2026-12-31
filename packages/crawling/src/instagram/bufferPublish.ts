@@ -40,10 +40,17 @@ export interface PublishDraft {
   caption: string;
   images: PublishImage[];
   /**
-   * 같은 내용을 스토리로도 올릴 때의 이미지(9:16). 포스트와 같은 시각에 올라가도록 예약한다.
-   * 스토리 본문은 인스타에 보이지 않지만 Buffer에는 남으므로, 중복 판별용 첫 줄을 따로 둔다(`toStoryHeadline`).
+   * 같은 내용을 스토리로도 올릴 때. 포스트와 같은 시각에 올라가도록 예약한다.
+   * 스토리 본문은 인스타에 보이지 않지만 Buffer에는 남으므로 headline 한 줄만 적고, 스토리끼리는 이 줄로 중복을 가린다.
+   * 포스트 headline과 달라야 두 게시물이 서로를 중복으로 보지 않는다.
    */
-  storyImages?: PublishImage[];
+  story?: PublishStory;
+}
+
+export interface PublishStory {
+  headline: string;
+  /** 9:16 이미지 */
+  images: PublishImage[];
 }
 
 export interface PublishResult {
@@ -57,12 +64,6 @@ export interface PublishResult {
   /** Buffer가 정한 게시 시각. 초안이면 비어 있다. */
   dueAt?: string | null;
 }
-
-/**
- * 스토리의 본문 첫 줄. 포스트 첫 줄과 달라야 두 게시물이 서로를 중복으로 보지 않는다.
- * 스토리끼리는 이 줄로 중복을 가린다.
- */
-export const toStoryHeadline = (headline: string): string => `[스토리] ${headline}`;
 
 /**
  * Buffer가 돌려준 본문의 첫 줄. 앞뒤 공백·줄바꿈 형식(\r\n)·유니코드 정규화 차이로
@@ -161,10 +162,8 @@ export async function publishDrafts(
     for (const draft of drafts) {
       console.log(`\n----- ${draft.label} (${draft.images.length}장) -----`);
       console.log(draft.caption);
-      if (draft.storyImages?.length) {
-        console.log(
-          `(스토리 ${draft.storyImages.length}장 함께 예약: ${toStoryHeadline(draft.headline)})`,
-        );
+      if (draft.story?.images.length) {
+        console.log(`(스토리 ${draft.story.images.length}장 함께 예약: ${draft.story.headline})`);
       }
       results.push({
         file: fileName(draft.images[0]?.path ?? ''),
@@ -193,7 +192,7 @@ export async function publishDrafts(
     for (const draft of drafts) {
       const headlines = [
         draft.headline,
-        ...(draft.storyImages?.length ? [toStoryHeadline(draft.headline)] : []),
+        ...(draft.story?.images.length ? [draft.story.headline] : []),
       ];
       for (const headline of headlines) {
         const found = findDuplicate(recent, headline);
@@ -255,11 +254,12 @@ export async function publishDrafts(
       });
     }
 
-    if (!draft.storyImages?.length) continue;
+    const { story } = draft;
+    if (!story?.images.length) continue;
 
     // 스토리는 포스트가 이미 있던 경우에도 따로 확인한다. 포스트만 들어가고 스토리에서 실패한 실행을 다시 돌리면 스토리만 채운다.
-    const storyHeadline = toStoryHeadline(draft.headline);
-    const storyFile = fileName(draft.storyImages[0].path);
+    const storyHeadline = story.headline;
+    const storyFile = fileName(story.images[0].path);
     const existingStory = findDuplicate(recent, storyHeadline);
     if (existingStory) {
       console.log(
@@ -278,25 +278,25 @@ export async function publishDrafts(
 
     const schedule = planStorySchedule(writeMode, post.dueAt);
     if (schedule.warning) console.log(`::warning::[instagram] ${draft.label}: ${schedule.warning}`);
-    const story = await client.createInstagramPost({
+    const createdStory = await client.createInstagramPost({
       channelId: channel.id,
       text: storyHeadline,
-      images: await upload(draft.storyImages),
+      images: await upload(story.images),
       type: 'story',
       mode: schedule.mode,
       saveToDraft: schedule.saveToDraft,
       dueAt: schedule.dueAt,
     });
     console.log(
-      `[instagram] ${mode}: ${storyHeadline} → Buffer ${story.id} (${story.status}, ${story.dueAt ?? '시각 없음'})`,
+      `[instagram] ${mode}: ${storyHeadline} → Buffer ${createdStory.id} (${createdStory.status}, ${createdStory.dueAt ?? '시각 없음'})`,
     );
     results.push({
       file: storyFile,
       headline: storyHeadline,
       type: 'story',
       status: 'created',
-      bufferPostId: story.id,
-      dueAt: story.dueAt,
+      bufferPostId: createdStory.id,
+      dueAt: createdStory.dueAt,
     });
   }
 
