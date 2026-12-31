@@ -3,9 +3,14 @@ import { freemem } from 'node:os';
 import { join } from 'node:path';
 import puppeteer, { Page } from 'puppeteer';
 
-import { KY_MIN_INTERVAL_MS, checkKYNumber } from '@/crawling/isValidKYExistNumber';
+import { KY_MIN_INTERVAL_MS, fetchKySong, judgeKyLookup } from '@/crawling/isValidKYExistNumber';
 import { OUTCOME_LABEL, resolveJudge, toTsv } from '@/crawling/kyFinderDeps';
-import { type KyNumberOwner, describeChecks, findKyNumber } from '@/crawling/kyNumberFinder';
+import {
+  type KyNumberOwner,
+  describeChecks,
+  findKyNumber,
+  mananaLookup,
+} from '@/crawling/kyNumberFinder';
 import { deleteInvalidKYSongDB } from '@/supabase/deleteDB';
 import { getAllSongsForKyAuditDB } from '@/supabase/getDB';
 import { postVerifyKySongsDB } from '@/supabase/postDB';
@@ -50,6 +55,12 @@ import type { AiJudge } from '@/utils/validateSongMatch';
 
 const APPLY = process.env.KY_AUDIT_APPLY === 'true';
 const PLAN_ONLY = process.env.KY_AUDIT_PLAN_ONLY === 'true';
+/**
+ * 금영 쪽 제목·가수를 어디서 읽을지. manana(기본): 목록 값으로 규칙/AI 판정, kysing을 열지 않는다.
+ * kysing이 분당 몇십 회에서 10분씩 막아 1.5만 곡을 kysing으로 보면 150시간이 넘는다(2026-12-30 사용자 결정).
+ * manana 목록에 없는 번호(not_in_catalog)는 어느 쪽이든 kysing으로 본다.
+ */
+const SOURCE: 'manana' | 'kysing' = process.env.KY_AUDIT_SOURCE === 'kysing' ? 'kysing' : 'manana';
 const MAX_MINUTES = readPositiveIntEnv(process.env.KY_AUDIT_MAX_MINUTES, 330);
 const LIMIT = readPositiveIntEnv(process.env.KY_AUDIT_LIMIT, Number.MAX_SAFE_INTEGER);
 const CONCURRENCY = Math.min(readPositiveIntEnv(process.env.KY_AUDIT_CONCURRENCY, 2), 4);
@@ -117,7 +128,11 @@ const checkExisting = async (
 ): Promise<TaskResult> => {
   const { song } = task;
   const numKy = song.num_ky ?? '';
-  const check = await checkKYNumber(ctx.page, numKy, song.title, song.artist, ctx.judge);
+  const lookup =
+    task.kind === 'suspect' && SOURCE === 'manana'
+      ? mananaLookup(ctx.catalog, numKy, song)
+      : await fetchKySong(ctx.page, numKy);
+  const check = await judgeKyLookup(lookup, song.title, song.artist, ctx.judge);
   const kyLabel =
     check.status === 'match' || check.status === 'mismatch'
       ? `${check.foundTitle} / ${check.foundArtist}`
@@ -176,6 +191,9 @@ const fillMissing = async (
           numbers.flatMap(no => (ctx.owners.has(no) ? [[no, ctx.owners.get(no)!] as const] : [])),
         ),
       planned: ctx.planned,
+      ...(SOURCE === 'manana'
+        ? { lookupKy: async (no: string) => mananaLookup(ctx.catalog, no, song) }
+        : {}),
     });
   } catch (error) {
     outcome = { status: 'error', message: toMessage(error), checks: [] };
@@ -305,7 +323,7 @@ const main = async () => {
     .filter(task => !done.has(auditTaskKey(task.song)))
     .slice(0, LIMIT);
   console.log(
-    `🔎 2단계 — ${queue.length}곡 (이미 끝낸 ${done.size}곡 건너뜀) / ${APPLY ? '저장' : '미리보기'} / 예산 ${MAX_MINUTES}분`,
+    `🔎 2단계 — ${queue.length}곡 (이미 끝낸 ${done.size}곡 건너뜀) / ${APPLY ? '저장' : '미리보기'} / 금영 값 ${SOURCE} / 예산 ${MAX_MINUTES}분`,
   );
   if (queue.length === 0) return;
 

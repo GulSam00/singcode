@@ -174,6 +174,10 @@ auditKyNumbers.ts
 
 - **kysing은 분당 약 30회를 넘으면 HTTP 429 + Retry-After 600초로 막는다**(2026-12-30 실측, 1초 간격에서 30~40번째 요청). 요청 간격 기본값을
   `KY_MIN_INTERVAL_MS`=2500(분당 24회)으로 둔다. 이 간격이 동시 작업자 수와 상관없이 전체 속도를 정한다.
+- **2단계도 기본은 manana 값으로 판정한다(`KY_AUDIT_SOURCE=manana`, 워크플로 `source`).** 간격 2.5초에서도 kysing이 20번쯤마다 600초씩 막아
+  (2026-12-30 3회차: 150분에 211곡, 429 25회) 1.5만 곡이면 150시간이 넘는다. 애매한 기존 번호와 빈 번호 후보는 manana 목록의 제목·가수로
+  규칙/AI 판정하고(`mananaLookup` → `judgeKyLookup`), manana에 없는 번호(not_in_catalog)만 kysing으로 본다(`kysing_interval_ms` 30000 권장).
+  매주 크롤링(ky-youtube)은 그대로 kysing을 연다.
 - **빈 번호도 규칙 일치면 kysing을 열지 않는다(`filled_rule`).** manana 후보 중 규칙 일치·feat 같음·다른 곡이 안 가진 번호가 딱 하나면
   결과에 "저장 예정"으로 바로 남기고, 저장은 `ky-fix fill`이 한다. 둘 이상이면(같은 곡의 여러 반주 번호) kysing으로 가린다.
 - **규칙으로 일치한 번호는 kysing을 다시 열지 않는다.** manana 목록은 금영 자체 데이터를 옮긴 것이라, 제목·가수가 규칙으로 같으면 확인 끝이다.
