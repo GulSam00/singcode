@@ -13,6 +13,7 @@ import { getCurrentMonthFirstDayKST, getPrevMonthFirstDayKST, shiftMonth } from 
 
 import ArtistRankingBoard from './ArtistRankingBoard';
 import ArtistRankingChart from './ArtistRankingChart';
+import ArtistVoteLiveTiles from './ArtistVoteLiveTiles';
 import ArtistVotePanel from './ArtistVotePanel';
 
 export default function ArtistOfMonthTab() {
@@ -76,7 +77,11 @@ export default function ArtistOfMonthTab() {
       />
 
       {isVotingMonth ? (
-        <ArtistVotePanel />
+        <>
+          {/* 투표하기 전에 판세부터 본다. 비로그인도 볼 수 있어야 해서 패널(로그인 덮개) 바깥에 둔다. */}
+          <ArtistVoteLiveTiles className="shrink-0" />
+          <ArtistVotePanel />
+        </>
       ) : (
         <>
           {items.length > 0 && (

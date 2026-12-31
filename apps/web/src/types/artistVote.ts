@@ -53,3 +53,28 @@ export interface CurrentArtistOfMonth {
   /** 선정된 달. 'YYYY-MM-DD'(매월 1일)로 내려온다. */
   month: string;
 }
+
+/** 진행 중인 달 실시간 현황의 한 칸(1~3위). */
+export interface ArtistVoteLiveItem {
+  rank: number;
+  artist: string;
+  /** 한국어 표기. 원어 표기와 같을 수 있으므로 화면에서 한 번 더 거른다. */
+  artistKo: string | null;
+  /** 타일 배경 사진. 하루 한 번 배치가 채우므로 새로 순위에 든 날은 비어 있을 수 있다. */
+  imageUrl: string | null;
+  totalVotes: number;
+}
+
+/** get_artist_vote_live() 응답. 그달 마지막 14일에는 공개 마감 직전 현황에서 멈춘다. */
+export interface ArtistVoteLive {
+  /** 'YYYY-MM-DD'(매월 1일) */
+  month: string;
+  /** 공개 마감 시각(ISO). 이 시각부터 isFrozen이 true다. */
+  cutoffAt: string;
+  isFrozen: boolean;
+  /** 현황이 마지막으로 계산된 시각(ISO). 아직 표가 한 번도 없으면 null. */
+  capturedAt: string | null;
+  totalVotes: number;
+  voterCount: number;
+  items: ArtistVoteLiveItem[];
+}

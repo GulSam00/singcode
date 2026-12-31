@@ -168,6 +168,17 @@ chore : 버전 2.3.0 (#61)
      정품으로 바꾸려면 `update public.artists set image_url = null where name in (...)` 후 다시 돌려야 한다
      (`image_url is null`인 행만 대상이라 그냥 두면 갱신되지 않는다).
 
+**실시간 투표 현황 (투표 화면 사진 타일)**
+
+- `apps/web/artist-vote-live.sql`을 실행해야 동작한다. 실행 전에는 `/api/artist-vote/live`가 500을 내고
+  타일 자리에 "불러오지 못했어요"가 뜬다(투표 자체는 영향 없음).
+- 진행 중인 달 1~3위와 합계만 공개한다. `artist_votes` RLS는 그대로이고, 집계는
+  `get_artist_vote_live()`(definer)가 스냅샷 표 한 줄을 읽어 돌려준다.
+- 그달 마지막 14일은 깜깜이다. 표가 바뀔 때마다 트리거가 스냅샷을 다시 쓰다가 공개 마감
+  (다음 달 1일 0시 KST - 14일) 이후로는 멈춘다. 투표는 고치거나 환불할 수 있어서 지나간 시점을
+  나중에 다시 계산할 수 없기 때문이다. 마감 규칙은 SQL 한 곳(`artist_vote_live_cutoff`)에만 둔다.
+- 타일 사진은 `finalize_artist_of_month.yml`의 사진 백필이 확정 시상대와 함께 실시간 1~3위도 채운다.
+
 **월간 확정이 도는 자리**
 
 `packages/crawling`의 `pnpm finalize-artist`다. 원래는 웹앱 API 라우트
