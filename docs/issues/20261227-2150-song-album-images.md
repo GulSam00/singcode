@@ -61,8 +61,11 @@ TJ 월별 신곡 API(`newSongOfMonth`)의 `thumbnailImg`가 TJ 번호에 붙은 
 - [x] 곡 카드(검색·부를 곡·차트·최신곡)에 표지 표시 — API가 `song_images`를 임베드해 `image_url`을 내려준다(`utils/songImage.ts`)
 - [x] Deezer 드라이런(`pnpm song-images-deezer`, `song_images.yml` `source=deezer`): 신곡·금영 곡 표본 매칭률, 금영 곡 중 표지 없는 수
 - [x] Cover Art Archive 저장 코드(`pnpm song-images-caa`, `source=caa-save`)와 "못 찾음" 기록 SQL(`apps/web/song-cover-search-schema.sql`)
-- [ ] `song-cover-search-schema.sql` 실행 — 사용자 작업 대기
-- [ ] CAA 소량 저장 시험(드라이런 → 결과 확인 → apply) → 확인 뒤 매일 자동 실행
+- [x] `song-cover-search-schema.sql` 실행 (사용자, 2026-12-30)
+- [x] CAA 소량 저장 시험: 300곡 중 63곡 저장
+- [x] Deezer를 2순위로 되돌림: `pnpm song-images-covers`(Deezer → CAA), `source=covers-save`
+- [ ] `song-cover-deezer-schema.sql` 실행 — 사용자 작업 대기
+- [ ] Deezer→CAA 드라이런 → 결과 확인 → apply → 확인 뒤 매일 자동 실행
 
 ## 로그
 
@@ -77,3 +80,5 @@ TJ 월별 신곡 API(`newSongOfMonth`)의 `thumbnailImg`가 TJ 번호에 붙은 
 - 2026-12-29: CAA 첫 드라이런(run 52562481008) 100곡 중 79곡이 MusicBrainz 503. 응답 온 21곡 중 16곡 표지 찾음, 오답 없음. 간격 2초·Retry-After 재시도·시간 예산 추가
 - 2026-12-29: 재실행(run 52642888216) 금영 표본 찾음 20, 503 42, 응답 온 곡 기준 34%, 오답 0. Deezer는 약관상 저장 불가라 CAA로 저장 준비(사용자 결정)
 - 2026-12-30: CAA 저장 스크립트·"못 찾음" 기록 테이블 SQL·수동 워크플로 입력 추가. 못 찾음은 60일 뒤 최대 3회, 503 등 오류는 다음 날 다시 본다
+- 2026-12-30: 스키마 실행(사용자), CAA 드라이런 100곡 중 11곡, 사용자 승인으로 300곡 저장 시험 → 63곡 저장, 503 144곡
+- 2026-12-31: 사용자 결정으로 Deezer 저장 재개(약관 위험 안내 후). 출처 순서 TJ → Deezer → CAA, 찾기 기록은 출처별

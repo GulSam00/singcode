@@ -21,6 +21,7 @@ const SOURCE_DIR: Record<SongImageSource, string> = {
   tj_song: 'tj/song',
   tj_album: 'tj/album',
   tj_singer: 'tj/singer',
+  deezer: 'deezer/album',
   caa: 'caa/release-group',
 };
 

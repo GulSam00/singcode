@@ -13,7 +13,7 @@ import type { SongImageSource } from '@/utils/tjAlbumImage';
  * - SONG_IMAGE_PURGE_APPLY: 'true'면 실제로 지운다
  */
 
-const SOURCES: readonly SongImageSource[] = ['tj_song', 'tj_album', 'tj_singer', 'caa'];
+const SOURCES: readonly SongImageSource[] = ['tj_song', 'tj_album', 'tj_singer', 'deezer', 'caa'];
 
 const isSource = (value: string): value is SongImageSource =>
   (SOURCES as readonly string[]).includes(value);
