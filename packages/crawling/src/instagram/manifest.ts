@@ -14,7 +14,15 @@ export interface ManifestPost {
   slides: InstaSong[][];
   /** slides와 같은 순서의 이미지 파일명 */
   files: string[];
+  /**
+   * 같은 장의 스토리(9:16) 이미지 파일명. files와 같은 순서다.
+   * 스토리를 끈 실행(IG_STORY=false)과 스토리 도입 전 매니페스트에는 없다.
+   */
+  storyFiles?: string[];
 }
+
+/** 피드 이미지 파일명 → 같은 장의 스토리 파일명. 예: TJ-general-1.jpg → TJ-general-1-story.jpg */
+export const toStoryFileName = (file: string): string => file.replace(/(\.jpg)?$/i, '-story.jpg');
 
 export interface Manifest {
   /** 이미지를 올리는 날(게시일) */
