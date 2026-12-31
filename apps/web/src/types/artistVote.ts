@@ -44,7 +44,12 @@ export interface ArtistVoter {
 }
 
 export interface CurrentArtistOfMonth {
+  /** artists.name(TJ 표기). 곡 카드의 songs.artist와 그대로 비교한다. */
   artist: string;
+  /** 한국어 표기. 없거나 원어 표기와 같으면 null로 두고 화면은 artist를 쓴다. */
+  artistKo: string | null;
+  /** 배경에 깔 아티스트 사진. 확정 배치가 시상대만 채우므로 비어 있을 수 있다. */
+  imageUrl: string | null;
   /** 선정된 달. 'YYYY-MM-DD'(매월 1일)로 내려온다. */
   month: string;
 }

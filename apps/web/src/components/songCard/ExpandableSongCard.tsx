@@ -14,6 +14,7 @@ import SongPromotionModal from '@/components/SongPromotionModal';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
+import useArtistOfMonth from '@/hooks/useArtistOfMonth';
 import useAuthStore from '@/stores/useAuthStore';
 import { Song } from '@/types/song';
 import { cn } from '@/utils/cn';
@@ -79,6 +80,10 @@ function ExpandableSongCard<T extends Song>({
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [isPromotionOpen, setIsPromotionOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+
+  // 가상 곡(가이드 투어)은 실제 아티스트가 아니므로 리본을 달지 않는다.
+  const { label: artistOfMonthLabel, isArtistOfMonth } = useArtistOfMonth();
+  const showArtistOfMonth = !isDemo && !!artistOfMonthLabel && isArtistOfMonth(artist);
 
   const withAuth = (message: string, action: () => void) => () => {
     if (!isAuthenticated) {
@@ -250,9 +255,24 @@ function ExpandableSongCard<T extends Song>({
     </div>
   );
 
+  // 카드 우측 상단 모서리에 붙는 금빛 리본. 모서리 둥글기를 카드와 맞춰 접힌 띠처럼 보이게 한다.
+  const artistOfMonthRibbon = showArtistOfMonth && (
+    <span className="pointer-events-none absolute top-0 right-0 z-10 rounded-bl-xl bg-gradient-to-r from-amber-200 to-amber-400 px-2.5 py-1 text-[10px] leading-none font-extrabold text-amber-950">
+      {artistOfMonthLabel}
+    </span>
+  );
+
   if (variant === 'row') {
     return (
-      <div className={cn('flex items-start gap-4 border-b px-4 py-3 last:border-0', className)}>
+      <div
+        className={cn(
+          'relative flex items-start gap-4 border-b px-4 py-3 last:border-0',
+          // 리본이 제목 줄을 덮지 않도록 리본 높이만큼 위를 띄운다. 긴 제목은 흐르는 글자라 가리면 끝이 잘린다.
+          showArtistOfMonth && 'pt-7',
+          className,
+        )}
+      >
+        {artistOfMonthRibbon}
         {leading}
         {body}
       </div>
@@ -260,7 +280,14 @@ function ExpandableSongCard<T extends Song>({
   }
 
   return (
-    <Card className={cn('w-full flex-row gap-4 overflow-hidden p-4', className)}>
+    <Card
+      className={cn(
+        'relative w-full flex-row gap-4 overflow-hidden p-4',
+        showArtistOfMonth && 'border-amber-300 pt-8 dark:border-amber-500/70',
+        className,
+      )}
+    >
+      {artistOfMonthRibbon}
       {leading}
       {body}
     </Card>

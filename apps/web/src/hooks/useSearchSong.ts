@@ -68,7 +68,12 @@ export default function useSearchSong() {
 
   // overrideText: 자동완성 후보를 키보드/마우스로 고른 경우 그 값으로 바로 검색한다.
   // setSearch 는 다음 렌더에야 반영되므로, 인자로 받지 않으면 직전 입력값으로 검색이 나간다.
-  const handleSearch = (overrideText?: string) => {
+  // overrideType: 이달의 아티스트 카드처럼 탭과 상관없이 가수로 검색해야 할 때 쓴다.
+  // 같은 이유로 setSearchType 직후의 searchType은 아직 옛 값이라 인자로 받는다.
+  const handleSearch = (overrideText?: string, overrideType?: SearchType) => {
+    const nextType = overrideType ?? searchType;
+    if (overrideType) setSearchType(overrideType);
+
     // trim 제거
     const trimSearch = (overrideText ?? search).trim();
 
@@ -91,7 +96,7 @@ export default function useSearchSong() {
     if (parsedSearch) {
       setQuery(parsedSearch);
       setSearch(parsedSearch);
-      setQueryType(searchType);
+      setQueryType(nextType);
       addToHistory(parsedSearch);
       // 인기 검색어 로그는 여기서 바로 남기지 않는다.
       // 결과가 0건인 오타·존재하지 않는 곡까지 집계되면 인기 검색어가 오염된다.
