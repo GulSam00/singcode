@@ -9,7 +9,7 @@ import { ArtistVoteLive } from '@/types/artistVote';
 // 집계는 DB 함수(get_artist_vote_live, artist-vote-live.sql)가 한다. 이 라우트에서 artist_votes를
 // 직접 읽지 않는 이유: RLS가 이번 달 남의 투표를 가리고 있어 anon 키로는 합계를 낼 수 없고,
 // 가린 걸 풀면 누가 얼마를 걸었는지까지 새어 나간다. 함수는 합계만 돌려준다.
-// 공개 마감(그달 마지막 14일) 판단도 함수가 한다 — 시계를 한곳에서만 읽어야 경계가 어긋나지 않는다.
+// 공개 마감(그달 마지막 7일) 판단도 함수가 한다 — 시계를 한곳에서만 읽어야 경계가 어긋나지 않는다.
 export async function GET(): Promise<NextResponse<ApiResponse<ArtistVoteLive>>> {
   try {
     const supabase = await createClient();

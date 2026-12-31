@@ -23,6 +23,7 @@ import { ArtistSearchResult } from '@/types/artist';
 
 import ArtistName from './ArtistName';
 import ArtistVoteRow from './ArtistVoteRow';
+import VoteDdayCounter from './VoteDdayCounter';
 
 const STEP = 10;
 
@@ -164,78 +165,86 @@ export default function ArtistVotePanel() {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {/* 비로그인이어도 투표 화면이 어떤 모습인지는 그대로 보여주고 안내 문구만 위에 덮는다.
-          inert는 아래 UI의 클릭·포커스·접근성 트리 노출을 한 번에 막아, 로그인 없이 조작되는 일이 없다. */}
-      <div className="flex min-h-0 flex-1 flex-col gap-3" inert={!isAuthenticated}>
-        <div className="text-muted-foreground shrink-0 text-sm">
-          보유 포인트 <span className="text-foreground font-bold">{point}P</span>
-          {changedRows.length > 0 && (
-            <span className={isOverPoint ? 'text-destructive' : ''}>
-              {' '}
-              → 저장 후 {remainingPoint}P
-            </span>
-          )}
-        </div>
-
-        <div className="relative shrink-0">
-          <Input
-            placeholder="아티스트 검색"
-            value={query}
-            onChange={event => handleChangeQuery(event.target.value)}
-            onKeyDown={handleKeyDown}
-            onKeyUp={handleKeyUp}
-            onFocus={() => setIsFocusAuto(true)}
-            onBlur={() => setIsFocusAuto(false)}
-            {...inputAriaProps}
-          />
-          {isFocusAuto && (
-            <SearchAutocomplete
-              autoCompleteList={autoCompleteList}
-              onSelect={handleSelectArtist}
-              {...listboxProps}
-            />
-          )}
-        </div>
-
-        {isSearchEmpty && (
-          <p className="text-muted-foreground shrink-0 text-sm">
-            &lsquo;{query.trim()}&rsquo; 검색 결과가 없어요.
-          </p>
-        )}
-
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="flex flex-col gap-2 pr-2">
-            {rows.length === 0 ? (
-              <p className="text-muted-foreground py-8 text-center text-sm">
-                검색해서 투표할 아티스트를 담아보세요.
-              </p>
-            ) : (
-              rows.map(row => (
-                <ArtistVoteRow
-                  key={row.artist}
-                  artist={row.artist}
-                  artistKo={row.artistKo}
-                  amount={row.amount}
-                  savedAmount={row.savedAmount}
-                  step={STEP}
-                  disabled={isPending}
-                  onChange={amount => handleChange(row.artist, amount)}
-                  onSubmit={handleSubmit}
-                  onDelete={() => handleDelete(row.artist)}
-                />
-              ))
+      {/* 비로그인이어도 투표 화면은 그대로 보여주고, 편집 영역만 inert로 잠근다.
+          inert는 클릭·포커스·접근성 트리 노출을 한 번에 막아 로그인 없이 조작되는 일이 없다.
+          왜 막혔는지는 화면을 덮는 안내 대신 아래 버튼 글자("회원 전용 기능")가 알려 준다. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-3" inert={!isAuthenticated}>
+          <div className="text-muted-foreground shrink-0 text-sm">
+            보유 포인트 <span className="text-foreground font-bold">{point}P</span>
+            {changedRows.length > 0 && (
+              <span className={isOverPoint ? 'text-destructive' : ''}>
+                {' '}
+                → 저장 후 {remainingPoint}P
+              </span>
             )}
           </div>
-        </ScrollArea>
+
+          <div className="relative shrink-0">
+            <Input
+              placeholder="아티스트 검색"
+              value={query}
+              onChange={event => handleChangeQuery(event.target.value)}
+              onKeyDown={handleKeyDown}
+              onKeyUp={handleKeyUp}
+              onFocus={() => setIsFocusAuto(true)}
+              onBlur={() => setIsFocusAuto(false)}
+              {...inputAriaProps}
+            />
+            {isFocusAuto && (
+              <SearchAutocomplete
+                autoCompleteList={autoCompleteList}
+                onSelect={handleSelectArtist}
+                {...listboxProps}
+              />
+            )}
+          </div>
+
+          {isSearchEmpty && (
+            <p className="text-muted-foreground shrink-0 text-sm">
+              &lsquo;{query.trim()}&rsquo; 검색 결과가 없어요.
+            </p>
+          )}
+
+          <ScrollArea className="min-h-0 flex-1">
+            <div className="flex flex-col gap-2 pr-2">
+              {rows.length === 0 ? (
+                <p className="text-muted-foreground py-8 text-center text-sm">
+                  검색해서 투표할 아티스트를 담아보세요.
+                </p>
+              ) : (
+                rows.map(row => (
+                  <ArtistVoteRow
+                    key={row.artist}
+                    artist={row.artist}
+                    artistKo={row.artistKo}
+                    amount={row.amount}
+                    savedAmount={row.savedAmount}
+                    step={STEP}
+                    disabled={isPending}
+                    onChange={amount => handleChange(row.artist, amount)}
+                    onSubmit={handleSubmit}
+                    onDelete={() => handleDelete(row.artist)}
+                  />
+                ))
+              )}
+            </div>
+          </ScrollArea>
+        </div>
 
         <div className="flex shrink-0 flex-col gap-2">
+          <VoteDdayCounter />
           {isOverPoint && (
             <p className="text-destructive text-sm">
               포인트가 {-remainingPoint}P 부족해요. 투표값을 줄여주세요.
             </p>
           )}
-          <Button className="w-full" disabled={!canSave} onClick={handleSubmit}>
-            {changedRows.length > 0 ? `변경사항 ${changedRows.length}건 저장` : '변경사항 없음'}
+          <Button className="w-full" disabled={!isAuthenticated || !canSave} onClick={handleSubmit}>
+            {!isAuthenticated
+              ? '회원 전용 기능'
+              : changedRows.length > 0
+                ? `변경사항 ${changedRows.length}건 저장`
+                : '변경사항 없음'}
           </Button>
         </div>
 
@@ -274,13 +283,6 @@ export default function ArtistVotePanel() {
           </DialogContent>
         </Dialog>
       </div>
-
-      {!isAuthenticated && (
-        <div className="bg-background/10 absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-lg backdrop-blur-[1px]">
-          <p className="text-foreground text-xl font-medium">로그인하면 참여할 수 있어요</p>
-          <p className="text-muted-foreground text-sm">이 달의 아티스트를 직접 뽑아주세요.</p>
-        </div>
-      )}
     </div>
   );
 }

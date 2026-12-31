@@ -65,7 +65,7 @@ export interface ArtistVoteLiveItem {
   totalVotes: number;
 }
 
-/** get_artist_vote_live() 응답. 그달 마지막 14일에는 공개 마감 직전 현황에서 멈춘다. */
+/** get_artist_vote_live() 응답. 그달 마지막 7일에는 공개 마감 직전 현황에서 멈춘다. */
 export interface ArtistVoteLive {
   /** 'YYYY-MM-DD'(매월 1일) */
   month: string;

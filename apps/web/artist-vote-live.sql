@@ -4,7 +4,7 @@
 -- 공개 규칙
 --   - 진행 중인 달의 1~3위와 득표 합계만 공개한다. 누가 얼마를 걸었는지는 계속 숨긴다
 --     (artist_votes RLS는 그대로 둔다 — 원본 행은 여전히 확정된 달만 보인다).
---   - 그달 마지막 14일은 깜깜이 기간이다. 공개 마감 시각(다음 달 1일 0시 KST - 14일) 직전의
+--   - 그달 마지막 7일은 깜깜이 기간이다. 공개 마감 시각(다음 달 1일 0시 KST - 7일) 직전의
 --     현황에서 멈춰 보여 주고, 그 뒤의 표는 다음 달 1일 확정 발표 때 드러난다.
 --
 -- 왜 스냅샷 표인가
@@ -31,14 +31,14 @@ alter table public.artist_vote_live_snapshots enable row level security;
 
 -- 2. 공개 마감 시각 ------------------------------------------------------------
 
--- p_month(매월 1일)의 공개 마감 시각. 다음 달 1일 0시 KST에서 14일을 뺀다.
--- 예) 2027-01 → 2027-01-18 00:00 KST. 1월 17일까지 공개, 18~31일은 깜깜이.
+-- p_month(매월 1일)의 공개 마감 시각. 다음 달 1일 0시 KST에서 7일을 뺀다.
+-- 예) 2027-01 → 2027-01-25 00:00 KST. 1월 24일까지 공개, 25~31일은 깜깜이.
 create or replace function public.artist_vote_live_cutoff(p_month date)
 returns timestamptz
 language sql
 immutable
 as $$
-  select ((p_month + interval '1 month' - interval '14 days')::timestamp at time zone 'Asia/Seoul');
+  select ((p_month + interval '1 month' - interval '7 days')::timestamp at time zone 'Asia/Seoul');
 $$;
 
 -- 3. 현황 재계산 ---------------------------------------------------------------

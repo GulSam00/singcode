@@ -32,22 +32,14 @@ type Tile =
   | { kind: 'artist'; key: string; item: ArtistVoteLiveItem }
   | { kind: 'rest'; key: 'rest'; votes: number };
 
-/** "1월 17일" — 공개 마감 시각(18일 0시)의 전날. 사람이 읽는 "어디까지의 현황"이다. */
+/** "1월 24일" — 공개 마감 시각(25일 0시)의 전날. 사람이 읽는 "어디까지의 현황"이다. */
 const toLastOpenDayLabel = (cutoffAt: string) => {
   const kst = new Date(new Date(cutoffAt).getTime() + 9 * 60 * 60 * 1000 - DAY_MS);
   return `${kst.getUTCMonth() + 1}월 ${kst.getUTCDate()}일`;
 };
 
-/** 다음 달 1일 = 최종 발표일. "2월 1일" */
-const toAnnounceLabel = (month: string) => {
-  const next = Number(month.slice(5, 7)) % 12;
-  return `${next + 1}월 1일`;
-};
-
-const toDday = (cutoffAt: string, now: number) => {
-  const days = Math.ceil((new Date(cutoffAt).getTime() - now) / DAY_MS);
-  return days <= 1 ? '오늘 공개 마감' : `공개 D-${days - 1}`;
-};
+/** 그달 1일. "1월 1일" — 공개 구간의 시작이다. */
+const toMonthStartLabel = (month: string) => `${Number(month.slice(5, 7))}월 1일`;
 
 function buildTiles(live: ArtistVoteLive): TreemapRect<Tile>[] {
   const topVotes = live.items.reduce((sum, item) => sum + item.totalVotes, 0);
@@ -149,11 +141,7 @@ function ArtistTile({ item, total, width, height }: ArtistTileProps) {
         >
           {formatVoteShare(item.totalVotes, total)}
         </span>
-        {!isCompact && (
-          <span className="mt-1 max-w-full truncate text-xs font-bold">
-            {name} · {item.totalVotes}P
-          </span>
-        )}
+        {!isCompact && <span className="mt-1 max-w-full truncate text-xs font-bold">{name}</span>}
       </span>
     </>
   );
@@ -185,13 +173,11 @@ interface ArtistVoteLiveTilesProps {
 /**
  * 진행 중인 달의 실시간 1~3위를 사진 타일로 보여준다. 칸 넓이가 곧 득표 비율이다.
  *
- * 그달 마지막 14일은 공개 마감 직전 현황에서 멈춘다(DB가 판단해 isFrozen으로 알려 준다).
+ * 그달 마지막 7일은 공개 마감 직전 현황에서 멈춘다(DB가 판단해 isFrozen으로 알려 준다).
  * 그때는 사진의 색을 빼고 "어디까지의 현황인지"를 위에 적어, 멈춘 화면을 실시간으로 오해하지 않게 한다.
  */
 export default function ArtistVoteLiveTiles({ className }: ArtistVoteLiveTilesProps) {
   const { data: live, isPending, isError, refetch } = useArtistVoteLiveQuery();
-  // 렌더 중 Date.now()를 직접 부르면 순수성 규칙에 걸린다. D-day는 화면을 연 시점 기준이면 충분하다.
-  const [now] = useState(() => Date.now());
 
   if (isPending) {
     return (
@@ -240,10 +226,8 @@ export default function ArtistVoteLiveTiles({ className }: ArtistVoteLiveTilesPr
             LIVE
           </span>
         )}
-        <span>
-          총 {live.totalVotes}P · {live.voterCount}명 참여
-          {!live.isFrozen && ` · ${toDday(live.cutoffAt, now)}`}
-        </span>
+        {/* 포인트 총량은 적지 않는다. 판세는 칸 넓이(비율)로만 읽히게 하고, 참여 규모만 알린다. */}
+        <span>{live.voterCount}명 참여</span>
       </div>
 
       {tiles.length === 0 ? (
@@ -294,12 +278,11 @@ export default function ArtistVoteLiveTiles({ className }: ArtistVoteLiveTilesPr
         </div>
       )}
 
-      {live.isFrozen && (
-        <p className="text-muted-foreground text-xs leading-relaxed">
-          지금부터는 깜깜이 투표예요. 마지막 14일의 표는 {toAnnounceLabel(live.month)} 최종 발표 때
-          함께 공개돼요. 순위는 아직 뒤집힐 수 있어요.
-        </p>
-      )}
+      <p className="text-muted-foreground text-xs leading-relaxed">
+        {live.isFrozen
+          ? '마지막 7일동안의 투표 현황은 비공개됩니다.'
+          : `${toMonthStartLabel(live.month)}부터 ${toLastOpenDayLabel(live.cutoffAt)}까지의 실시간 투표 결과를 표시합니다.`}
+      </p>
     </section>
   );
 }
