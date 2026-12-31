@@ -265,15 +265,23 @@ export interface CoverSearchRecord {
   last_tried_at: string;
 }
 
-export type CoverSearchTarget = CoverlessSong & { search: CoverSearchRecord | null };
+/** 표지를 찾아 저장하는 외부 출처 (song_cover_searches.source) */
+export type CoverSearchSource = 'deezer' | 'caa';
+
+export type CoverSearchTarget = CoverlessSong & {
+  /** 출처별 찾기 기록. 없는 출처는 아직 찾아 보지 않았다. */
+  searches: Partial<Record<CoverSearchSource, CoverSearchRecord>>;
+};
+
+const isCoverSearchSource = (value: string): value is CoverSearchSource =>
+  value === 'deezer' || value === 'caa';
 
 /**
- * 표지가 없는 곡 한 페이지(1,000행)를, 그 출처의 찾기 기록과 함께 받는다.
+ * 표지가 없는 곡 한 페이지(1,000행)를, 모든 출처의 찾기 기록과 함께 받는다.
  * 기록은 곡에 임베드해 같이 받는다 — 기록 표 전체를 따로 받으면 수만 행을 매번 내려받는다.
- * 재시도할지는 호출부가 utils/coverSearchRetry.ts로 정한다.
+ * 재시도할지는 호출부가 출처마다 utils/coverSearchRetry.ts로 정한다.
  */
 export async function getCoverSearchTargetsPageDB(
-  source: CoverSearchSource,
   page: number,
   kyOnly: boolean,
 ): Promise<CoverSearchTarget[]> {
@@ -283,8 +291,7 @@ export async function getCoverSearchTargetsPageDB(
     .select(
       `${COVERLESS_SELECT}, song_cover_searches(source, status, reason, try_count, last_tried_at)`,
     )
-    .is('song_images', null)
-    .eq('song_cover_searches.source', source);
+    .is('song_images', null);
   if (kyOnly) query = query.not('num_ky', 'is', null);
   const { data, error } = await query
     .order('id')
@@ -295,22 +302,19 @@ export async function getCoverSearchTargetsPageDB(
   const rows = (data ?? []) as Row[];
   const songs = stripEmbed(rows);
   return songs.map((song, index) => {
-    const record = rows[index].song_cover_searches?.[0];
-    return {
-      ...song,
-      search: record
-        ? {
-            status: record.status,
-            reason: record.reason,
-            try_count: record.try_count,
-            last_tried_at: record.last_tried_at,
-          }
-        : null,
-    };
+    const searches: CoverSearchTarget['searches'] = {};
+    for (const record of rows[index].song_cover_searches ?? []) {
+      if (!isCoverSearchSource(record.source)) continue;
+      searches[record.source] = {
+        status: record.status,
+        reason: record.reason,
+        try_count: record.try_count,
+        last_tried_at: record.last_tried_at,
+      };
+    }
+    return { ...song, searches };
   });
 }
-
-export type CoverSearchSource = 'caa';
 
 /** 못 찾음·오류 기록. 이미 있으면 시도 횟수를 하나 올린다(호출부가 이전 기록을 넘긴다). */
 export async function upsertCoverSearchDB(
@@ -335,16 +339,9 @@ export async function upsertCoverSearchDB(
   return error ? { ok: false, message: error.message } : { ok: true };
 }
 
-/** 표지를 붙인 곡의 찾기 기록은 지운다(더 볼 일이 없다). */
-export async function deleteCoverSearchDB(
-  songId: string,
-  source: CoverSearchSource,
-): Promise<WriteResult> {
+/** 표지를 붙인 곡의 찾기 기록은 출처와 상관없이 모두 지운다(더 볼 일이 없다). */
+export async function deleteCoverSearchesDB(songId: string): Promise<WriteResult> {
   const supabase = getClient();
-  const { error } = await supabase
-    .from('song_cover_searches')
-    .delete()
-    .eq('song_id', songId)
-    .eq('source', source);
+  const { error } = await supabase.from('song_cover_searches').delete().eq('song_id', songId);
   return error ? { ok: false, message: error.message } : { ok: true };
 }
