@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       source:
-        description: "tj = TJ 신곡 API 표지 저장 / covers-save = TJ에 표지 없는 곡에 Deezer→Cover Art Archive 순으로 표지 저장(apply 꺼지면 드라이런) / deezer·caa = 매칭률 비교 드라이런(apply 무시)"
+        description: "tj = TJ 신곡 API 표지 저장 / covers-save = TJ에 표지 없는 곡에 Deezer 표지 저장(apply 꺼지면 드라이런) / deezer·caa = 매칭률 비교 드라이런(apply 무시)"
         type: choice
         options: [tj, covers-save, deezer, caa]
         default: tj
@@ -21,7 +21,7 @@ on:
         required: false
         default: "201401"
       limit:
-        description: "tj: 새로 받을 이미지 수(1초 간격, 500장 ≈ 10분) / covers-save: 찾아 볼 곡 수(Deezer에 없으면 CAA까지 곡당 1~10초, 300곡 ≈ 30~50분)"
+        description: "tj: 새로 받을 이미지 수(1초 간격, 500장 ≈ 10분) / covers-save: 찾아 볼 곡 수(곡당 약 1~3초, 300곡 ≈ 10분)"
         required: false
         default: "500"
       sample:
@@ -64,7 +64,7 @@ jobs:
           SONG_IMAGE_SAMPLE: ${{ inputs.sample }}
         run: pnpm run song-images
 
-      # 외부 출처 표지 저장 (Deezer → Cover Art Archive). 못 찾은 곡은 출처별로 song_cover_searches에 남는다.
+      # 외부 출처 표지 저장 (Deezer). 못 찾은 곡은 song_cover_searches에 남는다.
       # apply가 꺼져 있으면 검색·판정만 하고 쓰지 않는다. 대상은 금영 번호 있는 곡부터다.
       - name: Save external covers
         if: ${{ inputs.source == 'covers-save' }}

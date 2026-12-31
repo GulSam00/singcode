@@ -20,7 +20,8 @@ import { assetKey } from '@/utils/songImagePlan';
 /**
  * TJ 표지가 없는 곡에 외부 출처 표지를 붙인다. 이슈: docs/issues/20261227-2150-song-album-images.md
  *
- * 출처 순서(2026-12-31 사용자 결정): TJ(매일 song-images가 따로 채움) → Deezer → Cover Art Archive.
+ * 출처(2026-12-31 사용자 결정): TJ(매일 song-images가 따로 채움) → Deezer만. Cover Art Archive는 쓰지 않는다
+ * (CAA 시험 때 저장한 63곡은 남아 있다). 다시 쓰려면 SONG_IMAGE_COVER_CHAIN=deezer,caa.
  * 곡마다 순서대로 찾아 처음 찾은 출처의 표지를 저장한다.
  *       → 받기 → WebP 70 → Storage `<출처>/<앨범 키>-<hash>.webp` → image_assets → song_images
  * 출처마다 못 찾음·오류를 song_cover_searches에 남겨, 다음 실행이 그 출처만 건너뛰거나 나중에 다시 본다.
@@ -34,7 +35,7 @@ import { assetKey } from '@/utils/songImagePlan';
  *
  * 환경변수
  * - SONG_IMAGE_APPLY: 'true'면 저장
- * - SONG_IMAGE_COVER_CHAIN: 찾을 출처 순서 (기본 deezer,caa)
+ * - SONG_IMAGE_COVER_CHAIN: 찾을 출처 순서 (기본 deezer. deezer,caa처럼 여러 개 가능)
  * - SONG_IMAGE_COVER_LIMIT: 한 번에 찾아 볼 곡 수 (기본 300)
  * - SONG_IMAGE_COVER_SCOPE: ky(기본, 금영 번호 있는 곡) | all
  * - SONG_IMAGE_COVER_MAX_MINUTES: 찾기에 쓸 시간 (기본 75분)
@@ -59,7 +60,7 @@ function readInt(name: string, fallback: number): number {
 }
 
 function resolveChain(): CoverSource[] {
-  const raw = process.env.SONG_IMAGE_COVER_CHAIN?.trim() || 'deezer,caa';
+  const raw = process.env.SONG_IMAGE_COVER_CHAIN?.trim() || 'deezer';
   const names = raw.split(',').map(name => name.trim());
   const chain: CoverSource[] = [];
   for (const name of names) {
