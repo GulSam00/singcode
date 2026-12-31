@@ -1,6 +1,7 @@
 import { ApiResponse } from '@/types/apiRoute';
 import {
   ArtistRankingResponse,
+  ArtistVoteLive,
   ArtistVoter,
   CurrentArtistOfMonth,
   MyArtistVote,
@@ -36,5 +37,10 @@ export async function getCurrentArtistOfMonth() {
   const response = await instance.get<ApiResponse<CurrentArtistOfMonth | null>>(
     '/artist-vote/current-winner',
   );
+  return response.data;
+}
+
+export async function getArtistVoteLive() {
+  const response = await instance.get<ApiResponse<ArtistVoteLive>>('/artist-vote/live');
   return response.data;
 }
