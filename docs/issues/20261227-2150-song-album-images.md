@@ -65,7 +65,7 @@ TJ 월별 신곡 API(`newSongOfMonth`)의 `thumbnailImg`가 TJ 번호에 붙은 
 - [x] CAA 소량 저장 시험: 300곡 중 63곡 저장
 - [x] Deezer를 2순위로 되돌림: `pnpm song-images-covers`(Deezer → CAA), `source=covers-save`
 - [ ] `song-cover-deezer-schema.sql` 실행 — 사용자 작업 대기
-- [ ] Deezer→CAA 드라이런 → 결과 확인 → apply → 확인 뒤 매일 자동 실행
+- [ ] Deezer 드라이런 → 결과 확인 → apply → 확인 뒤 매일 자동 실행
 
 ## 로그
 
@@ -82,3 +82,4 @@ TJ 월별 신곡 API(`newSongOfMonth`)의 `thumbnailImg`가 TJ 번호에 붙은 
 - 2026-12-30: CAA 저장 스크립트·"못 찾음" 기록 테이블 SQL·수동 워크플로 입력 추가. 못 찾음은 60일 뒤 최대 3회, 503 등 오류는 다음 날 다시 본다
 - 2026-12-30: 스키마 실행(사용자), CAA 드라이런 100곡 중 11곡, 사용자 승인으로 300곡 저장 시험 → 63곡 저장, 503 144곡
 - 2026-12-31: 사용자 결정으로 Deezer 저장 재개(약관 위험 안내 후). 출처 순서 TJ → Deezer → CAA, 찾기 기록은 출처별
+- 2026-12-31: 사용자 요청으로 기본 출처를 Deezer 하나로 바꿈(CAA는 끔, 저장된 63곡은 남김)
