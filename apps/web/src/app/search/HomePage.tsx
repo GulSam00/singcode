@@ -28,6 +28,9 @@ import SearchHistory from './SearchHistory';
 import SearchStatus from './SearchStatus';
 import SearchTour from './SearchTour';
 
+// J-POP 가수 찾기는 쓰임새가 적어 화면에서만 숨겼다. 코드(JpnArtistList)는 남겨 두고 true로 바꾸면 다시 나온다.
+const SHOW_JPN_ARTIST_FINDER = false;
+
 const AUTOCOMPLETE_LISTBOX_ID = 'search-autocomplete-listbox';
 
 export default function SearchPage() {
@@ -264,14 +267,16 @@ export default function SearchPage() {
               </span>
             )} */}
           </div>
-          <div className="flex flex-col items-end gap-2">
-            <JpnArtistList
-              open={isJpnArtistModalOpen}
-              onOpenChange={setIsJpnArtistModalOpen}
-              onSelectArtist={setSearch}
-              callback={() => handleSearchTypeChange('artist')}
-            />
-          </div>
+          {SHOW_JPN_ARTIST_FINDER && (
+            <div className="flex flex-col items-end gap-2">
+              <JpnArtistList
+                open={isJpnArtistModalOpen}
+                onOpenChange={setIsJpnArtistModalOpen}
+                onSelectArtist={setSearch}
+                callback={() => handleSearchTypeChange('artist')}
+              />
+            </div>
+          )}
         </div>
 
         <Tabs
