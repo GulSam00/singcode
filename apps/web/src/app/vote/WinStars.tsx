@@ -3,6 +3,7 @@
 import { useState } from 'react';
 
 import { ArtistWin } from '@/types/artistVote';
+import { cn } from '@/utils/cn';
 
 import WinDetailDialog, { toFullLabel } from './WinDetailDialog';
 
@@ -67,6 +68,8 @@ function Star({ win, onClick }: StarProps) {
 interface WinStarsProps {
   artist: string;
   wins: ArtistWin[];
+  /** 기본은 가운데 정렬. 포스터처럼 모서리에 붙일 때 정렬을 바꾼다. */
+  className?: string;
 }
 
 /**
@@ -76,7 +79,7 @@ interface WinStarsProps {
  * 카드 한 장에 세로 공간을 거의 쓰지 않으면서 통산 우승을 한눈에 보여주는 게 목적이라,
  * 우승마다 년·월을 지면에 적는 표현으로 되돌리면 이 장점이 사라진다.
  */
-export default function WinStars({ artist, wins }: WinStarsProps) {
+export default function WinStars({ artist, wins, className }: WinStarsProps) {
   const [selected, setSelected] = useState<ArtistWin | null>(null);
 
   if (wins.length === 0) return null;
@@ -86,7 +89,7 @@ export default function WinStars({ artist, wins }: WinStarsProps) {
   const folded = wins.length - shown.length;
 
   return (
-    <div className="flex w-full items-center justify-center gap-1">
+    <div className={cn('flex w-full items-center justify-center gap-1', className)}>
       {folded > 0 && (
         <span className="mr-0.5 text-[11px] font-bold text-amber-700 tabular-nums dark:text-amber-500">
           +{folded}

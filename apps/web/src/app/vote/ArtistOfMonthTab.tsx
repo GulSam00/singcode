@@ -140,7 +140,7 @@ export default function ArtistOfMonthTab() {
               ) : view === 'chart' ? (
                 <ArtistRankingChart items={items} />
               ) : (
-                <ArtistRankingBoard items={items} />
+                <ArtistRankingBoard items={items} month={month} />
               )}
             </div>
           </ScrollArea>
