@@ -45,6 +45,11 @@ export interface PublishDraft {
    * 포스트 headline과 달라야 두 게시물이 서로를 중복으로 보지 않는다.
    */
   story?: PublishStory;
+  /**
+   * 게시 시각을 정해 두는 게시물(ISO 8601). queue 모드에서 Buffer 게시 시간표 대신 이 시각으로 예약한다.
+   * 이달의 아티스트처럼 "매달 1일 18시"로 시각이 정해진 게시물에 쓴다. draft·now 모드에서는 쓰지 않는다.
+   */
+  dueAt?: string;
 }
 
 export interface PublishStory {
@@ -100,6 +105,29 @@ export function planStorySchedule(
     };
   }
   return SHARE_MODE[mode];
+}
+
+/**
+ * 포스트를 언제 올릴지.
+ * - dueAt이 없거나 queue가 아니면 모드 기본값(draft=초안, queue=시간표 다음 칸, now=바로).
+ * - queue + dueAt이 아직 안 지났으면 그 시각으로 예약한다.
+ * - queue + dueAt이 지났으면(예약 실행이 하루 넘게 밀린 경우) 바로 올리고 경고한다. 과거 시각 예약은 Buffer가 거절한다.
+ */
+export function planPostSchedule(
+  mode: WriteMode,
+  dueAt: string | undefined,
+  now: Date = new Date(),
+): { mode: BufferShareMode; saveToDraft: boolean; dueAt?: string; warning?: string } {
+  if (mode !== 'queue' || !dueAt) return SHARE_MODE[mode];
+  const due = new Date(dueAt);
+  if (Number.isNaN(due.getTime())) throw new Error(`게시 시각 형식이 잘못됐습니다: ${dueAt}`);
+  if (due.getTime() > now.getTime()) {
+    return { mode: 'customScheduled', saveToDraft: false, dueAt: due.toISOString() };
+  }
+  return {
+    ...SHARE_MODE.now,
+    warning: `정해 둔 게시 시각(${dueAt})이 지나 바로 게시합니다.`,
+  };
 }
 
 export function parsePublishMode(env: NodeJS.ProcessEnv = process.env): PublishMode {
@@ -236,11 +264,13 @@ export async function publishDrafts(
         dueAt: post.dueAt,
       });
     } else {
+      const { warning, ...schedule } = planPostSchedule(writeMode, draft.dueAt);
+      if (warning) console.warn(`::warning::[instagram] ${draft.headline}: ${warning}`);
       post = await client.createInstagramPost({
         channelId: channel.id,
         text: draft.caption,
         images: await upload(draft.images),
-        ...SHARE_MODE[writeMode],
+        ...schedule,
       });
       console.log(
         `[instagram] ${mode}: ${draft.headline} → Buffer ${post.id} (${post.status}, ${post.dueAt ?? '시각 없음'})`,

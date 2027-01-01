@@ -375,3 +375,53 @@ export async function getLiveTopArtistNamesDB(topN: number): Promise<string[]> {
 
   return (data?.items ?? []).slice(0, topN).map(item => item.artist);
 }
+
+export interface ArtistOfMonthRow {
+  artist: string;
+  artistKo: string | null;
+  imageUrl: string | null;
+  /** 이 달까지(포함) 1위를 한 달 수 */
+  wins: number;
+}
+
+/**
+ * 확정된 그달 1위(monthly_artist_rankings rank 1)와 표시용 정보. 인스타 이달의 아티스트 게시물이 쓴다.
+ * 확정 전이거나 그달 투표가 없으면 null이다.
+ * 우승 횟수는 웹 결과 화면(getArtistWins)과 같이 그달까지만 센다 — 지난 달을 다시 만들 때 그 뒤 우승이 섞이지 않게.
+ */
+export async function getArtistOfMonthDB(month: string): Promise<ArtistOfMonthRow | null> {
+  const supabase = getClient();
+
+  const { data: winner, error } = await supabase
+    .from('monthly_artist_rankings')
+    .select('artist')
+    .eq('vote_month', month)
+    .eq('rank', 1)
+    .maybeSingle<{ artist: string }>();
+  if (error) throw error;
+  if (!winner) return null;
+
+  const [{ data: artist, error: artistError }, { count, error: winsError }] = await Promise.all([
+    supabase
+      .from('artists')
+      .select('name_ko, image_url')
+      .eq('name', winner.artist)
+      .maybeSingle<{ name_ko: string | null; image_url: string | null }>(),
+    supabase
+      .from('monthly_artist_rankings')
+      .select('vote_month', { count: 'exact', head: true })
+      .eq('rank', 1)
+      .eq('artist', winner.artist)
+      .lte('vote_month', month),
+  ]);
+  if (artistError) throw artistError;
+  if (winsError) throw winsError;
+
+  return {
+    artist: winner.artist,
+    artistKo: artist?.name_ko ?? null,
+    imageUrl: artist?.image_url ?? null,
+    // 방금 읽은 1위 행이 있으니 최소 1이다. count가 비면(head 요청 실패 없이 null) 1로 본다.
+    wins: Math.max(count ?? 0, 1),
+  };
+}
