@@ -22,5 +22,7 @@ export default function RecentPreview() {
     );
   }
 
-  return data.slice(0, PREVIEW_COUNT).map(song => <RecentSongCard key={song.id} song={song} />);
+  return data
+    .slice(0, PREVIEW_COUNT)
+    .map(song => <RecentSongCard key={song.id} song={song} expandable={false} />);
 }

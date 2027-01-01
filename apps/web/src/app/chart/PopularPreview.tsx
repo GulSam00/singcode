@@ -22,5 +22,7 @@ export default function PopularPreview() {
     return <p className="text-muted-foreground py-8 text-center text-sm">데이터를 준비중이에요</p>;
   }
 
-  return items.slice(0, PREVIEW_COUNT).map(item => <ChartRankItem key={item.id} item={item} />);
+  return items
+    .slice(0, PREVIEW_COUNT)
+    .map(item => <ChartRankItem key={item.id} item={item} expandable={false} />);
 }

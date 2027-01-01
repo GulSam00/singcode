@@ -1,5 +1,7 @@
 'use client';
 
+import { LogIn } from 'lucide-react';
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import SearchAutocomplete from '@/app/search/SearchAutocomplete';
@@ -46,9 +48,12 @@ export default function ArtistVotePanel() {
 
   const openMessage = useModalStore(state => state.openMessage);
 
-  const { data: user } = useUserQuery();
+  const { data: user, isPending: isUserPending } = useUserQuery();
   const point = user?.point ?? 0;
   const isAuthenticated = !!user;
+  // 사용자 조회가 끝나기 전에는 비로그인으로 단정하지 않는다.
+  // 로그인한 사람이 로딩 중에 "회원 전용" 버튼을 눌러 로그인 화면으로 튕기는 일을 막는다.
+  const isGuest = !isUserPending && !isAuthenticated;
 
   const { data: myVotes = [] } = useMyArtistVotesQuery(isAuthenticated);
   const { mutate: saveVotes, isPending } = useSaveArtistVotesMutation();
@@ -167,7 +172,8 @@ export default function ArtistVotePanel() {
     <div className="relative flex min-h-0 flex-1 flex-col">
       {/* 비로그인이어도 투표 화면은 그대로 보여주고, 편집 영역만 inert로 잠근다.
           inert는 클릭·포커스·접근성 트리 노출을 한 번에 막아 로그인 없이 조작되는 일이 없다.
-          왜 막혔는지는 화면을 덮는 안내 대신 아래 버튼 글자("회원 전용 기능")가 알려 준다. */}
+          왜 막혔는지는 화면을 덮는 안내 대신 아래 버튼("회원 전용 기능 · 로그인하기")이 알려 주고,
+          그 버튼을 누르면 로그인 화면으로 간다. */}
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         <div className="flex min-h-0 flex-1 flex-col gap-3" inert={!isAuthenticated}>
           <div className="text-muted-foreground shrink-0 text-sm">
@@ -239,13 +245,27 @@ export default function ArtistVotePanel() {
               포인트가 {-remainingPoint}P 부족해요. 투표값을 줄여주세요.
             </p>
           )}
-          <Button className="w-full" disabled={!isAuthenticated || !canSave} onClick={handleSubmit}>
-            {!isAuthenticated
-              ? '회원 전용 기능'
-              : changedRows.length > 0
-                ? `변경사항 ${changedRows.length}건 저장`
-                : '변경사항 없음'}
-          </Button>
+          {isGuest ? (
+            // 비로그인일 때는 막힌 버튼 대신 로그인으로 가는 링크다. <a>라 새 탭 열기·접근성도 따라온다.
+            <Button asChild className="w-full">
+              <Link href="/login">
+                <LogIn />
+                회원 전용 기능 · 로그인하기
+              </Link>
+            </Button>
+          ) : (
+            <Button
+              className="w-full"
+              disabled={!isAuthenticated || !canSave}
+              onClick={handleSubmit}
+            >
+              {!isAuthenticated
+                ? '회원 전용 기능'
+                : changedRows.length > 0
+                  ? `변경사항 ${changedRows.length}건 저장`
+                  : '변경사항 없음'}
+            </Button>
+          )}
         </div>
 
         <Dialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>

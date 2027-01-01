@@ -24,6 +24,11 @@ import SongActionButtons from './SongActionButtons';
 
 const COPYABLE_TEXT = 'hover:text-accent cursor-pointer hover:underline hover:underline-offset-4';
 
+const KARAOKE_BRANDS = [
+  { key: 'tj', label: 'TJ', chipClassName: 'bg-brand-tj/12', labelClassName: 'text-brand-tj' },
+  { key: 'ky', label: '금영', chipClassName: 'bg-brand-ky/12', labelClassName: 'text-brand-ky' },
+] as const;
+
 export interface ExpandableSongCardProps<T extends Song> {
   song: T;
   isToSing: boolean;
@@ -45,6 +50,11 @@ export interface ExpandableSongCardProps<T extends Song> {
   leading?: ReactNode;
   /** 번호 줄 아래에 항상 보이는 요소. 부를 곡 화면의 순서 이동·삭제 버튼 자리. */
   footer?: ReactNode;
+  /**
+   * false면 펼치기(액션 버튼·댓글)를 끄고 번호만 보여준다. 차트 허브 미리보기처럼
+   * "훑어보고 전체 보기로 들어가는" 자리에서 쓴다. 기본값 true.
+   */
+  expandable?: boolean;
   className?: string;
 }
 
@@ -69,6 +79,7 @@ function ExpandableSongCard<T extends Song>({
   variant = 'card',
   leading,
   footer,
+  expandable = true,
   className,
 }: ExpandableSongCardProps<T>) {
   const { id, title, artist, title_ko, artist_ko, num_tj, num_ky, badges, image_url } = song;
@@ -112,6 +123,26 @@ function ExpandableSongCard<T extends Song>({
     setIsPromotionOpen(true),
   );
 
+  // 번호가 카드를 여는 가장 큰 이유라 브랜드색이 옅게 깔린 칩으로 먼저 보이게 한다.
+  // 번호 자릿수가 달라도 칩 너비가 흔들리지 않도록 tabular-nums를 쓴다.
+  const karaokeNumbers = (
+    <div className="flex gap-1.5">
+      {KARAOKE_BRANDS.map(({ key, label, chipClassName, labelClassName }) => (
+        <div
+          key={key}
+          className={cn(
+            'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold tabular-nums',
+            chipClassName,
+          )}
+        >
+          <span className={cn('text-[11px] font-extrabold', labelClassName)}>{label}</span>
+          {/* 금영 번호가 비어 있는 곡이 있어 자리만 남기지 않고 대시로 보여준다 */}
+          <span>{(key === 'tj' ? num_tj : num_ky) || '-'}</span>
+        </div>
+      ))}
+    </div>
+  );
+
   const body = (
     <div className="flex min-w-0 flex-1 flex-col gap-4">
       {/* 노래 정보 */}
@@ -153,48 +184,44 @@ function ExpandableSongCard<T extends Song>({
           </div>
         </div>
 
-        {/* 노래방 번호 — 줄 전체가 펼치기 토글이다 */}
-        <div
-          className="hover:bg-muted/40 active:bg-muted/60 flex cursor-pointer items-center justify-between rounded-md border-b p-1 transition-colors"
-          onClick={toggleExpanded}
-          data-tour="card-expand-toggle"
-        >
-          <div className="flex space-x-4">
-            <div className="flex w-[70px] items-center">
-              <span className="text-brand-tj mr-1 text-xs font-bold">TJ</span>
-              <span className="text-sm font-medium">{num_tj}</span>
-            </div>
-            <div className="flex w-[70px] items-center">
-              <span className="text-brand-ky mr-1 text-xs font-bold">금영</span>
-              <span className="text-sm font-medium">{num_ky}</span>
-            </div>
-          </div>
-
-          <Button
-            variant="ghost"
-            className="h-10 w-10"
-            aria-label={isExpanded ? '곡 기능 접기' : '곡 기능 펼치기'}
-            aria-expanded={isExpanded}
-            onClick={e => {
-              e.stopPropagation();
-              toggleExpanded();
-            }}
+        {/* 노래방 번호 — 펼칠 수 있는 카드에서는 줄 전체가 펼치기 토글이다 */}
+        {expandable ? (
+          <div
+            className="hover:bg-muted/40 active:bg-muted/60 flex cursor-pointer items-center justify-between rounded-lg py-0.5 transition-colors"
+            onClick={toggleExpanded}
+            data-tour="card-expand-toggle"
           >
-            <ChevronDown
-              className={cn(
-                'h-5 w-5 transition-transform duration-200',
-                isExpanded && 'rotate-180',
-              )}
-            />
-          </Button>
-        </div>
+            {karaokeNumbers}
+
+            <Button
+              variant="ghost"
+              className="text-muted-foreground h-10 w-10"
+              aria-label={isExpanded ? '곡 기능 접기' : '곡 기능 펼치기'}
+              aria-expanded={isExpanded}
+              onClick={e => {
+                e.stopPropagation();
+                toggleExpanded();
+              }}
+            >
+              <ChevronDown
+                className={cn(
+                  'h-5 w-5 transition-transform duration-200',
+                  isExpanded && 'rotate-180',
+                )}
+              />
+            </Button>
+          </div>
+        ) : (
+          // 토글이 없으니 hover·커서 같은 "눌러 보세요" 신호도 뺀다. 높이는 토글 줄(버튼 h-10 + py-0.5)과 맞춘다.
+          <div className="flex h-11 items-center">{karaokeNumbers}</div>
+        )}
       </div>
 
       {footer}
 
       {/* 버튼 영역 - 애니메이션 적용 */}
       <AnimatePresence>
-        {isExpanded && (
+        {expandable && isExpanded && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}

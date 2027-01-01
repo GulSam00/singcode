@@ -14,7 +14,7 @@ export default function ChartPage() {
       {/* TJ 공식 최신곡 / 인기곡 미리보기. 전체 보기에서 월·장르 필터를 쓴다. */}
       <h1 className="shrink-0 text-2xl font-bold">노래방 차트</h1>
 
-      {/* 두 미리보기가 사용자 상태 쿼리와 재생목록 모달을 함께 쓴다 */}
+      {/* 미리보기 행은 펼치지 않지만, 전체 보기와 같은 행 컴포넌트가 이 컨텍스트를 읽는다 */}
       <SongCardActionsProvider>
         <ScrollArea className="min-h-0 flex-1">
           <div className="flex flex-col gap-6">
