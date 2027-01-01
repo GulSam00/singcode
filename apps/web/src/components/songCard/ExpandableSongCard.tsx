@@ -45,6 +45,11 @@ export interface ExpandableSongCardProps<T extends Song> {
   leading?: ReactNode;
   /** 번호 줄 아래에 항상 보이는 요소. 부를 곡 화면의 순서 이동·삭제 버튼 자리. */
   footer?: ReactNode;
+  /**
+   * false면 펼치기(액션 버튼·댓글)를 끄고 번호만 보여준다. 차트 허브 미리보기처럼
+   * "훑어보고 전체 보기로 들어가는" 자리에서 쓴다. 기본값 true.
+   */
+  expandable?: boolean;
   className?: string;
 }
 
@@ -69,6 +74,7 @@ function ExpandableSongCard<T extends Song>({
   variant = 'card',
   leading,
   footer,
+  expandable = true,
   className,
 }: ExpandableSongCardProps<T>) {
   const { id, title, artist, title_ko, artist_ko, num_tj, num_ky, badges, image_url } = song;
@@ -112,6 +118,19 @@ function ExpandableSongCard<T extends Song>({
     setIsPromotionOpen(true),
   );
 
+  const karaokeNumbers = (
+    <div className="flex space-x-4">
+      <div className="flex w-[70px] items-center">
+        <span className="text-brand-tj mr-1 text-xs font-bold">TJ</span>
+        <span className="text-sm font-medium">{num_tj}</span>
+      </div>
+      <div className="flex w-[70px] items-center">
+        <span className="text-brand-ky mr-1 text-xs font-bold">금영</span>
+        <span className="text-sm font-medium">{num_ky}</span>
+      </div>
+    </div>
+  );
+
   const body = (
     <div className="flex min-w-0 flex-1 flex-col gap-4">
       {/* 노래 정보 */}
@@ -153,48 +172,44 @@ function ExpandableSongCard<T extends Song>({
           </div>
         </div>
 
-        {/* 노래방 번호 — 줄 전체가 펼치기 토글이다 */}
-        <div
-          className="hover:bg-muted/40 active:bg-muted/60 flex cursor-pointer items-center justify-between rounded-md border-b p-1 transition-colors"
-          onClick={toggleExpanded}
-          data-tour="card-expand-toggle"
-        >
-          <div className="flex space-x-4">
-            <div className="flex w-[70px] items-center">
-              <span className="text-brand-tj mr-1 text-xs font-bold">TJ</span>
-              <span className="text-sm font-medium">{num_tj}</span>
-            </div>
-            <div className="flex w-[70px] items-center">
-              <span className="text-brand-ky mr-1 text-xs font-bold">금영</span>
-              <span className="text-sm font-medium">{num_ky}</span>
-            </div>
-          </div>
-
-          <Button
-            variant="ghost"
-            className="h-10 w-10"
-            aria-label={isExpanded ? '곡 기능 접기' : '곡 기능 펼치기'}
-            aria-expanded={isExpanded}
-            onClick={e => {
-              e.stopPropagation();
-              toggleExpanded();
-            }}
+        {/* 노래방 번호 — 펼칠 수 있는 카드에서는 줄 전체가 펼치기 토글이다 */}
+        {expandable ? (
+          <div
+            className="hover:bg-muted/40 active:bg-muted/60 flex cursor-pointer items-center justify-between rounded-md border-b p-1 transition-colors"
+            onClick={toggleExpanded}
+            data-tour="card-expand-toggle"
           >
-            <ChevronDown
-              className={cn(
-                'h-5 w-5 transition-transform duration-200',
-                isExpanded && 'rotate-180',
-              )}
-            />
-          </Button>
-        </div>
+            {karaokeNumbers}
+
+            <Button
+              variant="ghost"
+              className="h-10 w-10"
+              aria-label={isExpanded ? '곡 기능 접기' : '곡 기능 펼치기'}
+              aria-expanded={isExpanded}
+              onClick={e => {
+                e.stopPropagation();
+                toggleExpanded();
+              }}
+            >
+              <ChevronDown
+                className={cn(
+                  'h-5 w-5 transition-transform duration-200',
+                  isExpanded && 'rotate-180',
+                )}
+              />
+            </Button>
+          </div>
+        ) : (
+          // 토글이 없으니 hover·커서 같은 "눌러 보세요" 신호도 뺀다. 높이는 토글 줄(버튼 h-10 + p-1)과 맞춰 행 간격을 유지한다.
+          <div className="flex h-12 items-center rounded-md border-b p-1">{karaokeNumbers}</div>
+        )}
       </div>
 
       {footer}
 
       {/* 버튼 영역 - 애니메이션 적용 */}
       <AnimatePresence>
-        {isExpanded && (
+        {expandable && isExpanded && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
