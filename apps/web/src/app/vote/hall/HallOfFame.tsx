@@ -180,7 +180,7 @@ interface YearCalendarProps {
   winners: HallOfFameWinner[];
 }
 
-/** 한 해 12칸. 확정된 달은 1위 사진으로 채우고, 아직 없는 달은 빈칸으로 둔다. */
+/** 한 해 12칸(가로 4 × 세로 3). 확정된 달은 1위 사진으로 채우고, 아직 없는 달은 빈칸으로 둔다. */
 function YearCalendar({ winners }: YearCalendarProps) {
   const years = getWinnerYears(winners);
   // 처음엔 가장 최근 기록이 있는 해. 기록이 전혀 없으면 올해 칸을 빈 채로 보여준다.
@@ -221,7 +221,7 @@ function YearCalendar({ winners }: YearCalendarProps) {
         </span>
       </div>
 
-      <ol className="grid grid-cols-6 gap-1.5">
+      <ol className="grid grid-cols-4 gap-2">
         {Array.from({ length: 12 }, (_, i) => {
           const month = i + 1;
           const winner = byMonth.get(month);
@@ -236,12 +236,12 @@ function YearCalendar({ winners }: YearCalendarProps) {
                   name={winner.artist}
                   imageUrl={winner.imageUrl}
                   className="absolute inset-0 h-full w-full"
-                  fallbackClassName="text-xl"
+                  fallbackClassName="text-3xl"
                 />
               )}
               <span
                 className={cn(
-                  'absolute top-1 left-1.5 text-[10px] font-black',
+                  'absolute top-1.5 left-2 text-xs font-black',
                   winner
                     ? 'text-white [text-shadow:0_1px_4px_rgb(0_0_0)]'
                     : 'text-muted-foreground/50',
