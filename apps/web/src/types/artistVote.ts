@@ -78,3 +78,30 @@ export interface ArtistVoteLive {
   voterCount: number;
   items: ArtistVoteLiveItem[];
 }
+
+/** 명예의 전당 순위 한 줄. 우승 횟수(별)가 먼저, 같으면 누적 포인트로 줄 세운다. */
+export interface HallOfFameItem {
+  rank: number;
+  artist: string;
+  artistKo: string | null;
+  imageUrl: string | null;
+  /** 월간 1위 횟수 */
+  wins: number;
+  /** 확정된 달마다 저장된 득표(total_votes)의 합 */
+  totalVotes: number;
+}
+
+/** 연간 달력 한 칸. 확정된 달의 1위. */
+export interface HallOfFameWinner {
+  /** 'YYYY-MM-DD'(매월 1일) */
+  month: string;
+  artist: string;
+  artistKo: string | null;
+  imageUrl: string | null;
+}
+
+export interface HallOfFameResponse {
+  items: HallOfFameItem[];
+  /** 오래된 달부터 */
+  winners: HallOfFameWinner[];
+}

@@ -74,6 +74,7 @@ Three different Supabase clients for different contexts:
 - `/chart/recent` → 월별 최신곡 전체 보기 (옛 `/recent`는 리다이렉트)
 - `/chart/popular` → 인기곡 전체 보기 (월·장르 필터)
 - `/vote` → 이달의 아티스트 포인트 투표 (옛 `/popular`는 리다이렉트)
+- `/vote/hall` → 명예의 전당 (역대 우승 TOP 10: 별(우승 횟수) → 누적 포인트 순, 연간 달력)
 - `/tosing` → User's "to-sing" list
 - `/info` → User profile/info
 - `/info/like` → Liked songs

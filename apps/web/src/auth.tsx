@@ -10,6 +10,7 @@ import useAuthStore from '@/stores/useAuthStore';
 const ALLOW_PATHS = [
   '/',
   '/vote',
+  '/vote/hall',
   '/login',
   '/signup',
   '/chart',

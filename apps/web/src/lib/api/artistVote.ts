@@ -4,6 +4,7 @@ import {
   ArtistVoteLive,
   ArtistVoter,
   CurrentArtistOfMonth,
+  HallOfFameResponse,
   MyArtistVote,
 } from '@/types/artistVote';
 
@@ -42,5 +43,10 @@ export async function getCurrentArtistOfMonth() {
 
 export async function getArtistVoteLive() {
   const response = await instance.get<ApiResponse<ArtistVoteLive>>('/artist-vote/live');
+  return response.data;
+}
+
+export async function getArtistHallOfFame() {
+  const response = await instance.get<ApiResponse<HallOfFameResponse>>('/artist-vote/hall-of-fame');
   return response.data;
 }
