@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 
+import { stripInvisibleChars } from '@repo/constants';
+
 import createClient from '@/lib/supabase/server';
 import { ApiResponse } from '@/types/apiRoute';
 import { getAuthenticatedUser } from '@/utils/getAuthenticatedUser';
@@ -16,9 +18,14 @@ export async function PUT(request: Request): Promise<NextResponse<ApiResponse<vo
     const supabase = await createClient();
     await getAuthenticatedUser(supabase);
 
-    const { artist, amount } = await request.json();
+    const { artist: rawArtist, amount } = await request.json();
 
-    if (typeof artist !== 'string' || !artist.trim()) {
+    // 보이지 않는 문자(U+200B 등)를 지운다. artists.name에는 지운 이름만 있어야 하고
+    // (artist-invisible-chars-merge.sql), DB의 btrim()은 이 문자를 남긴다.
+    const artist =
+      typeof rawArtist === 'string' ? stripInvisibleChars(rawArtist).trim() : rawArtist;
+
+    if (typeof artist !== 'string' || !artist) {
       return NextResponse.json({ success: false, error: 'artist is required' }, { status: 400 });
     }
     if (typeof amount !== 'number' || !Number.isInteger(amount) || amount < 0) {
@@ -29,7 +36,7 @@ export async function PUT(request: Request): Promise<NextResponse<ApiResponse<vo
     }
 
     const { error } = await supabase.rpc('cast_artist_vote', {
-      p_artist: artist.trim(),
+      p_artist: artist,
       p_amount: amount,
     });
 
