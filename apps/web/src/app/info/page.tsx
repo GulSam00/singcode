@@ -65,14 +65,18 @@ export default function LibraryPage() {
       {menuItems.map(item => (
         <Card
           key={item.id}
-          className="hover:bg-accent/50 cursor-pointer transition-all hover:shadow-md"
+          className="group hover:bg-accent hover:text-accent-foreground cursor-pointer transition-all hover:shadow-md"
           onClick={() => router.push(`/info/${item.id}`)}
         >
           <CardHeader className="flex flex-row items-center space-y-0 pb-2">
-            <div className="bg-primary/10 text-primary mr-4 rounded-lg p-2">{item.icon}</div>
+            <div className="bg-primary/10 text-primary group-hover:text-accent-foreground mr-4 rounded-lg p-2">
+              {item.icon}
+            </div>
             <div>
               <CardTitle className="text-lg">{item.title}</CardTitle>
-              <CardDescription>{item.description}</CardDescription>
+              <CardDescription className="group-hover:text-accent-foreground/80">
+                {item.description}
+              </CardDescription>
             </div>
           </CardHeader>
         </Card>

@@ -142,6 +142,7 @@ refactor : useSearchSong 훅 분리 - 곡 모달 저장 분리
 - `src/utils/isSuccessResponse.ts` — type guard for API responses
 - `src/utils/getErrorMessage.ts` — standardized error message extraction
 - shadcn/ui components are in `src/components/ui/` — 기능 변경은 금지하지만, 프로젝트 전역에 적용되는 사항(import 경로 통일, 프로젝트 컨벤션 맞춤 등)은 확인 후 수정 가능
+- `accent`는 네온 초록 브랜드색이고 다크 모드 `accent-foreground`는 검정이다(shadcn 기본은 중립 회색 가정). hover는 `bg-accent` + `text-accent-foreground` 짝으로만 쓰고, 다크에서 배경만 반투명(`dark:hover:bg-accent/50`, `dark:hover:bg-input/50`)으로 바꾸지 말 것 — 글자만 검정으로 남아 안 보인다. 개별 버튼에 `dark:hover:*` 땜질도 하지 않는다.
 - `src/components/reactBits/` — custom animation components (AnimatedContent, GradientText, Shuffle)
 - Global toast notifications use `sonner` (`<Toaster>` in layout)
 - Global modal dialog uses `useModalStore` + `<MessageDialog>` in layout

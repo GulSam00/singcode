@@ -26,7 +26,7 @@ function ExpandableButton({ buttonKey, expanded, label, icon, onClick }: Expanda
     <Button
       variant="outline"
       size={isExpanded ? 'default' : 'icon'}
-      className="dark:hover:bg-primary dark:hover:text-primary-foreground transition-all"
+      className="transition-all"
       onClick={onClick}
     >
       {icon}
