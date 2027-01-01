@@ -1,6 +1,7 @@
 'use client';
 
-import { ChartPie, Construction, List, Loader2, TriangleAlert } from 'lucide-react';
+import { ChartPie, Construction, List, Loader2, TriangleAlert, Trophy } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import MonthSelector from '@/components/MonthSelector';
@@ -92,6 +93,14 @@ export default function ArtistOfMonthTab() {
                 투표하러 가기
               </Button>
 
+              {/* 달마다의 결과를 넘겨 보다가 역대 기록 전체로 건너가는 입구 */}
+              <Button asChild size="sm" variant="outline">
+                <Link href="/vote/hall">
+                  <Trophy className="size-4 text-amber-500" />
+                  명예의 전당
+                </Link>
+              </Button>
+
               <div className="bg-muted flex items-center gap-0.5 rounded-md p-0.5">
                 <Button
                   variant={view === 'list' ? 'default' : 'ghost'}
@@ -140,7 +149,7 @@ export default function ArtistOfMonthTab() {
               ) : view === 'chart' ? (
                 <ArtistRankingChart items={items} />
               ) : (
-                <ArtistRankingBoard items={items} />
+                <ArtistRankingBoard items={items} month={month} />
               )}
             </div>
           </ScrollArea>

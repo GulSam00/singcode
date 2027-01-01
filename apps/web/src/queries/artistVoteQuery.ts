@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useEffect } from 'react';
 
 import {
+  getArtistHallOfFame,
   getArtistRankings,
   getArtistVoteLive,
   getArtistVoters,
@@ -136,5 +137,18 @@ export const useArtistVoteLiveQuery = () => {
     },
     staleTime: 1000 * 30,
     refetchInterval: 1000 * 60,
+  });
+};
+
+/** 명예의 전당. 확정 배치가 하루 한 번 도니 자주 다시 읽을 필요가 없다. */
+export const useArtistHallOfFameQuery = () => {
+  return useQuery({
+    queryKey: ['artistHallOfFame'],
+    queryFn: async () => {
+      const response = await getArtistHallOfFame();
+      if (!response.success) throw new Error(response.error ?? '명예의 전당을 불러오지 못했어요');
+      return response.data;
+    },
+    staleTime: 1000 * 60 * 30,
   });
 };
