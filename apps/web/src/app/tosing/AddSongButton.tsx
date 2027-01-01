@@ -28,7 +28,7 @@ export default function AddSongButton() {
         <Button
           variant="outline"
           size="sm"
-          className="dark:hover:bg-primary dark:hover:text-primary-foreground flex items-center gap-1"
+          className="flex items-center gap-1"
           onClick={() => handleOpenModal('like')}
         >
           <Star className="h-4 w-4" />
@@ -37,7 +37,7 @@ export default function AddSongButton() {
         <Button
           variant="outline"
           size="sm"
-          className="dark:hover:bg-primary dark:hover:text-primary-foreground flex items-center gap-1"
+          className="flex items-center gap-1"
           onClick={() => handleOpenModal('save')}
         >
           <ListPlus className="h-4 w-4" />
