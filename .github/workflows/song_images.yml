@@ -34,8 +34,9 @@ permissions:
   contents: read
 
 # 두 실행이 겹치면 같은 이미지를 두 번 받는다. 진행 중인 실행은 취소하지 않고 기다린다.
+# song_covers_daily.yml과 같은 그룹이다(매일 Deezer 표지 저장과 겹치지 않게).
 concurrency:
-  group: ${{ github.workflow }}
+  group: song-images-storage
   cancel-in-progress: false
 
 jobs:
