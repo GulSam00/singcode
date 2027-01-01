@@ -8,6 +8,7 @@ import {
   buildAltText,
   buildCaption,
   buildCaptionHeadline,
+  buildStoryHeadline,
   toCaptionInput,
 } from '../instagram/caption';
 import { Manifest, manifestFileName } from '../instagram/manifest';
@@ -17,7 +18,8 @@ dotenv.config();
 
 /**
  * ig-recent-images가 만든 이미지 묶음을 Buffer를 거쳐 인스타그램에 올린다.
- * 게시물 하나 = manifest.posts 한 항목 = 캐러셀 하나(여러 장).
+ * 게시물 하나 = manifest.posts 한 항목 = 캐러셀 하나(여러 장). 스토리 이미지가 있으면 같은 장을 스토리로도
+ * 올리고, queue 모드에서는 포스트가 받은 게시 칸과 같은 시각으로 예약한다.
  *
  * IG_PUBLISH_MODE  preview(기본·키 없을 때) | draft | queue | now
  *   preview  Buffer를 부르지 않고 캡션과 올릴 파일만 출력한다.
@@ -54,14 +56,25 @@ async function main() {
 
   const drafts: PublishDraft[] = manifest.posts.map(post => {
     const captionInput = toCaptionInput(post, manifest.period);
+    const altText = (index: number) =>
+      buildAltText(captionInput, post.slides[index] ?? [], index, post.files.length);
     return {
       label: `${post.edition}-${post.kind}`,
       headline: buildCaptionHeadline(captionInput),
       caption: buildCaption(captionInput),
-      images: post.files.map((file, index) => ({
-        path: join(dir, file),
-        altText: buildAltText(captionInput, post.slides[index] ?? [], index, post.files.length),
-      })),
+      images: post.files.map((file, index) => ({ path: join(dir, file), altText: altText(index) })),
+      // 스토리 이미지를 만든 실행이면 같은 장을 스토리로도 올린다(포스트와 같은 시각).
+      ...(post.storyFiles?.length
+        ? {
+            story: {
+              headline: buildStoryHeadline(captionInput),
+              images: post.storyFiles.map((file, index) => ({
+                path: join(dir, file),
+                altText: altText(index),
+              })),
+            },
+          }
+        : {}),
     };
   });
 

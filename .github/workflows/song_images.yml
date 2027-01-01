@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       source:
-        description: "tj = TJ 신곡 API 표지 저장 / caa-save = TJ에 표지 없는 곡에 Cover Art Archive 표지 저장(apply 꺼지면 드라이런) / deezer·caa = 매칭률 비교 드라이런(apply 무시)"
+        description: "tj = TJ 신곡 API 표지 저장 / covers-save = TJ에 표지 없는 곡에 Deezer 표지 저장(apply 꺼지면 드라이런) / deezer·caa = 매칭률 비교 드라이런(apply 무시)"
         type: choice
-        options: [tj, caa-save, deezer, caa]
+        options: [tj, covers-save, deezer, caa]
         default: tj
       apply:
         description: "체크하면 Storage·DB에 실제로 쓴다. 비우면 드라이런(매칭 수·이미지 수·예상 용량만 출력)"
@@ -21,7 +21,7 @@ on:
         required: false
         default: "201401"
       limit:
-        description: "tj: 새로 받을 이미지 수(1초 간격, 500장 ≈ 10분) / caa-save: 찾아 볼 곡 수(곡당 2~10초, 300곡 ≈ 30~50분)"
+        description: "tj: 새로 받을 이미지 수(1초 간격, 500장 ≈ 10분) / covers-save: 찾아 볼 곡 수(곡당 약 1~3초, 300곡 ≈ 10분)"
         required: false
         default: "500"
       sample:
@@ -34,8 +34,9 @@ permissions:
   contents: read
 
 # 두 실행이 겹치면 같은 이미지를 두 번 받는다. 진행 중인 실행은 취소하지 않고 기다린다.
+# song_covers_daily.yml과 같은 그룹이다(매일 Deezer 표지 저장과 겹치지 않게).
 concurrency:
-  group: ${{ github.workflow }}
+  group: song-images-storage
   cancel-in-progress: false
 
 jobs:
@@ -64,15 +65,15 @@ jobs:
           SONG_IMAGE_SAMPLE: ${{ inputs.sample }}
         run: pnpm run song-images
 
-      # Cover Art Archive 표지 저장. 못 찾은 곡은 song_cover_searches에 남아 다음 실행이 건너뛴다.
+      # 외부 출처 표지 저장 (Deezer). 못 찾은 곡은 song_cover_searches에 남는다.
       # apply가 꺼져 있으면 검색·판정만 하고 쓰지 않는다. 대상은 금영 번호 있는 곡부터다.
-      - name: Save CAA covers
-        if: ${{ inputs.source == 'caa-save' }}
+      - name: Save external covers
+        if: ${{ inputs.source == 'covers-save' }}
         working-directory: packages/crawling
         env:
           SONG_IMAGE_APPLY: ${{ inputs.apply && 'true' || 'false' }}
-          SONG_IMAGE_CAA_LIMIT: ${{ inputs.limit }}
-        run: pnpm run song-images-caa
+          SONG_IMAGE_COVER_LIMIT: ${{ inputs.limit }}
+        run: pnpm run song-images-covers
 
       # 외부 출처 표지 찾기 드라이런. 금영 곡 중 표지 없는 수와 신곡·금영 표본의 매칭률을 낸다.
       # Deezer는 약관상 저장할 수 없어 비교용이고, caa(MusicBrainz + Cover Art Archive)가 저장 후보다.
@@ -89,7 +90,7 @@ jobs:
         if: always()
         working-directory: packages/crawling
         run: |
-          for f in src/assets/songImageLog.txt src/assets/deezerCoverLog.txt src/assets/caaCoverLog.txt src/assets/caaBackfillLog.txt; do
+          for f in src/assets/songImageLog.txt src/assets/deezerCoverLog.txt src/assets/caaCoverLog.txt src/assets/externalCoverLog.txt; do
             if [ -f "$f" ]; then
               {
                 echo '```'

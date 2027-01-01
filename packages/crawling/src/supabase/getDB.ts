@@ -1,4 +1,4 @@
-import { VoteRow } from '@repo/constants';
+import { VoteRow, getCurrentMonthFirstDayKST } from '@repo/constants';
 
 import type { ChartDbSong } from '@/instagram/chartPosts';
 import {
@@ -354,4 +354,24 @@ export async function getSongsByNumKyChunkedDB(numKys: readonly string[]) {
     rows.push(...(await getSongsByNumKyDB(numKys.slice(i, i + IN_FILTER_CHUNK))));
   }
   return rows;
+}
+
+/**
+ * 진행 중인 달의 실시간 상위 N명 이름(artist_vote_live_snapshots, artist-vote-live.sql).
+ * 투표 화면의 사진 타일이 이 사람들의 사진을 쓴다. 표가 바뀔 때마다 DB 트리거가 갱신하는 표라,
+ * 하루 한 번 이 이름들만 채우면 새로 순위에 든 아티스트도 다음 날에는 사진이 붙는다.
+ * 표가 아직 없거나(이달 첫 표 전) 표 자체가 없는 환경(SQL 미실행)이면 빈 배열이다.
+ */
+export async function getLiveTopArtistNamesDB(topN: number): Promise<string[]> {
+  const supabase = getClient();
+
+  const { data, error } = await supabase
+    .from('artist_vote_live_snapshots')
+    .select('items')
+    .eq('vote_month', getCurrentMonthFirstDayKST())
+    .maybeSingle<{ items: { artist: string }[] }>();
+
+  if (error) throw error;
+
+  return (data?.items ?? []).slice(0, topN).map(item => item.artist);
 }

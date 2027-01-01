@@ -183,8 +183,19 @@ export const checkKYNumber = async (
   title: string,
   artist: string,
   judge: AiJudge = askOpenAI,
+): Promise<KyNumberCheckResult> =>
+  judgeKyLookup(await fetchKySong(page, number), title, artist, judge);
+
+/**
+ * 금영 쪽 제목·가수(lookup)가 TJ 곡과 같은지 판정한다. lookup은 kysing 페이지에서 읽었든 manana 목록에서 왔든 같다.
+ * 전체 점검은 kysing이 분당 몇십 회에서 막아(2026-12-30) manana 값으로 판정한다(ky-audit KY_AUDIT_SOURCE=manana).
+ */
+export const judgeKyLookup = async (
+  lookup: KySongLookup,
+  title: string,
+  artist: string,
+  judge: AiJudge = askOpenAI,
 ): Promise<KyNumberCheckResult> => {
-  const lookup = await fetchKySong(page, number);
   if (lookup.status !== 'found') return lookup;
   const { title: foundTitle, artist: foundArtist } = lookup;
 

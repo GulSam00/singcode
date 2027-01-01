@@ -8,6 +8,7 @@ import {
   getArtistsByNamesDB,
   getArtistsWithoutImageDB,
   getLatestPodiumArtistNamesDB,
+  getLiveTopArtistNamesDB,
 } from '@/supabase/getDB';
 import { updateArtistImageDB } from '@/supabase/postDB';
 import { ArtistImageTarget } from '@/types';
@@ -25,7 +26,8 @@ import { normalizeArtistName as normalize } from '@/utils/normalizeArtistName';
  * 못 찾는다. 실제로 이 단계가 없을 때 방탄소년단·임영웅·볼빨간사춘기·싸이가 전부 빈손이었다.
  *
  * 환경변수
- * - ARTIST_IMAGE_PODIUM: N을 주면 가장 최근 확정 월의 상위 N명만 처리한다(월간 확정 워크플로용)
+ * - ARTIST_IMAGE_PODIUM: N을 주면 가장 최근 확정 월의 상위 N명과 진행 중인 달의 실시간 상위 N명만
+ *   처리한다(월간 확정 워크플로용 — 시상대 액자와 투표 화면 사진 타일)
  * - ARTIST_IMAGE_NAMES: 쉼표로 구분한 이름 목록. 지정하면 그 아티스트만 처리한다
  * - ARTIST_IMAGE_LIMIT: 이번 실행에서 처리할 아티스트 수 (기본 10, NAMES 지정 시 무시)
  * - ARTIST_IMAGE_DRY_RUN: '1'이면 DB에 쓰지 않고 무엇이 잡혔는지만 찍는다
@@ -148,8 +150,21 @@ log(`\n===== 아티스트 이미지 백필(Deezer) 실행: ${new Date().toISOStr
  */
 async function resolveTargets() {
   if (PODIUM_TOP > 0) {
-    const names = await getLatestPodiumArtistNamesDB(PODIUM_TOP);
-    log(`최근 확정 월 상위 ${PODIUM_TOP}명: ${names.join(', ') || '없음'}`);
+    const podium = await getLatestPodiumArtistNamesDB(PODIUM_TOP);
+    log(`최근 확정 월 상위 ${PODIUM_TOP}명: ${podium.join(', ') || '없음'}`);
+
+    // 실시간 현황 표가 없는 환경(SQL 미실행)이어도 시상대 사진은 채워야 한다.
+    let live: string[] = [];
+    try {
+      live = await getLiveTopArtistNamesDB(PODIUM_TOP);
+    } catch (error) {
+      log(
+        `[실시간 상위 조회 실패] ${error instanceof Error ? error.message : String(error)} (시상대만 처리)`,
+      );
+    }
+    log(`진행 중인 달 실시간 상위 ${PODIUM_TOP}명: ${live.join(', ') || '없음'}`);
+
+    const names = [...new Set([...podium, ...live])];
     return names.length > 0 ? getArtistsByNamesDB(names) : [];
   }
 

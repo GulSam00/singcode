@@ -1,6 +1,7 @@
 'use client';
 
-import { ChartPie, Construction, List, Loader2, TriangleAlert } from 'lucide-react';
+import { ChartPie, Construction, List, Loader2, TriangleAlert, Trophy } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import MonthSelector from '@/components/MonthSelector';
@@ -13,6 +14,7 @@ import { getCurrentMonthFirstDayKST, getPrevMonthFirstDayKST, shiftMonth } from 
 
 import ArtistRankingBoard from './ArtistRankingBoard';
 import ArtistRankingChart from './ArtistRankingChart';
+import ArtistVoteLiveTiles from './ArtistVoteLiveTiles';
 import ArtistVotePanel from './ArtistVotePanel';
 
 export default function ArtistOfMonthTab() {
@@ -76,7 +78,11 @@ export default function ArtistOfMonthTab() {
       />
 
       {isVotingMonth ? (
-        <ArtistVotePanel />
+        <>
+          {/* 투표하기 전에 판세부터 본다. 비로그인도 볼 수 있어야 해서 패널(로그인 덮개) 바깥에 둔다. */}
+          <ArtistVoteLiveTiles className="shrink-0" />
+          <ArtistVotePanel />
+        </>
       ) : (
         <>
           {items.length > 0 && (
@@ -85,6 +91,14 @@ export default function ArtistOfMonthTab() {
                   월 선택기의 다음 달 버튼으로도 갈 수 있지만 그건 눈에 잘 띄지 않는다. */}
               <Button size="sm" variant="outline" onClick={() => setSelectedMonth(currentMonth)}>
                 투표하러 가기
+              </Button>
+
+              {/* 달마다의 결과를 넘겨 보다가 역대 기록 전체로 건너가는 입구 */}
+              <Button asChild size="sm" variant="outline">
+                <Link href="/vote/hall">
+                  <Trophy className="size-4 text-amber-500" />
+                  명예의 전당
+                </Link>
               </Button>
 
               <div className="bg-muted flex items-center gap-0.5 rounded-md p-0.5">
@@ -135,7 +149,7 @@ export default function ArtistOfMonthTab() {
               ) : view === 'chart' ? (
                 <ArtistRankingChart items={items} />
               ) : (
-                <ArtistRankingBoard items={items} />
+                <ArtistRankingBoard items={items} month={month} />
               )}
             </div>
           </ScrollArea>

@@ -24,7 +24,7 @@ pnpm backfill-artist-images # artists.image_url을 Deezer 공개 API로 채움 (
 pnpm song-images      # TJ 신곡 API 표지·가수 사진 → WebP 70 → Storage song-images (기본 드라이런, SONG_IMAGE_APPLY=true로 기록)
 pnpm song-images-purge # 출처별 곡 이미지 삭제 (SONG_IMAGE_PURGE_SOURCE, 기본 미리보기)
 pnpm song-images-deezer # TJ에 표지 없는 곡을 외부 출처에서 찾아 보기 (드라이런 전용, SONG_IMAGE_COVER_SOURCE=deezer|caa)
-pnpm song-images-caa  # TJ에 표지 없는 곡에 Cover Art Archive 표지 저장 (기본 드라이런, SONG_IMAGE_APPLY=true로 기록)
+pnpm song-images-covers # TJ에 표지 없는 곡에 Deezer 표지 저장 (기본 드라이런, SONG_IMAGE_APPLY=true로 기록)
 pnpm finalize-artist   # 이달의 아티스트 월간 확정 (지난달 투표 집계 → 순위 저장)
 pnpm trans-jpn         # 일본곡 제목/아티스트 한국어 번역 (TRANS_JPN_DRY_RUN=1로 미리보기)
 pnpm ig-recent-images  # 지난 한 주(일~토) TJ 신곡으로 인스타그램용 TJ·KY 이미지 생성 (IG_POST_DATE로 게시일 지정, 신곡이 없으면 건너뜀)
@@ -174,6 +174,10 @@ auditKyNumbers.ts
 
 - **kysing은 분당 약 30회를 넘으면 HTTP 429 + Retry-After 600초로 막는다**(2026-12-30 실측, 1초 간격에서 30~40번째 요청). 요청 간격 기본값을
   `KY_MIN_INTERVAL_MS`=2500(분당 24회)으로 둔다. 이 간격이 동시 작업자 수와 상관없이 전체 속도를 정한다.
+- **2단계도 기본은 manana 값으로 판정한다(`KY_AUDIT_SOURCE=manana`, 워크플로 `source`).** 간격 2.5초에서도 kysing이 20번쯤마다 600초씩 막아
+  (2026-12-30 3회차: 150분에 211곡, 429 25회) 1.5만 곡이면 150시간이 넘는다. 애매한 기존 번호와 빈 번호 후보는 manana 목록의 제목·가수로
+  규칙/AI 판정하고(`mananaLookup` → `judgeKyLookup`), manana에 없는 번호(not_in_catalog)만 kysing으로 본다(`kysing_interval_ms` 30000 권장).
+  매주 크롤링(ky-youtube)은 그대로 kysing을 연다.
 - **빈 번호도 규칙 일치면 kysing을 열지 않는다(`filled_rule`).** manana 후보 중 규칙 일치·feat 같음·다른 곡이 안 가진 번호가 딱 하나면
   결과에 "저장 예정"으로 바로 남기고, 저장은 `ky-fix fill`이 한다. 둘 이상이면(같은 곡의 여러 반주 번호) kysing으로 가린다.
 - **규칙으로 일치한 번호는 kysing을 다시 열지 않는다.** manana 목록은 금영 자체 데이터를 옮긴 것이라, 제목·가수가 규칙으로 같으면 확인 끝이다.
@@ -342,18 +346,20 @@ backfillSongImages.ts (pnpm song-images)
   Deezer는 한국 가수를 로마자로 등록해서(스탠딩에그 ↔ Standing Egg), 한글 음절만으로 된 가수명은 `utils/hangulRomanize.ts`가 음절별 표기 후보로 한 번 더 비교한다.
   곡 제목에 없는 버전 표기(MR·Inst·Karaoke·Remix·Live 등)가 트랙 제목이나 앨범명 괄호 속에 있으면 다른 음원(`other_version`)으로 뺀다. 저장은 아직 없다 — "못 찾음" 재시도 기록용 스키마와 함께 붙인다.
   `song_images.yml`을 `source=deezer`로 수동 실행하면 Actions에서 돈다.
-  - **Deezer 표지는 저장하지 않는다.** Deezer API 약관(developers.deezer.com/termsofuse III-4)이 로컬 사본과 별도 DB 추출을 금지하고, III-1이 비상업 용도로 묶는다(2026-12-29 확인).
-    Apple Search API(홍보용·구매 배지 필수)와 Discogs(6시간 넘게 보관 금지)도 같은 이유로 뺐다. Deezer 드라이런은 매칭률 비교용으로만 남긴다.
-  - **Cover Art Archive(`source=caa`)가 저장 후보다.** MusicBrainz 녹음 검색(`utils/musicBrainzCover.ts`, 한국 곡도 한글로 등록돼 있다) →
+  - **Deezer 저장은 약관 위험을 알고 한 사용자 결정이다(2026-12-31).** Deezer API 약관(developers.deezer.com/termsofuse III-4)이 로컬 사본과 별도 DB 추출을 금지하고,
+    III-1이 비상업 용도로 묶는다(2026-12-29 확인·보고). 사용자가 CAA로 돌렸다가 매칭률 때문에 Deezer를 2순위로 되돌렸다. 문제가 되면 `SONG_IMAGE_PURGE_SOURCE=deezer pnpm song-images-purge`로 지운다.
+    Apple Search API(홍보용·구매 배지 필수)와 Discogs(6시간 넘게 보관 금지)는 넣지 않았다.
+  - **Cover Art Archive(`source=caa`)는 Deezer 다음 출처다.** MusicBrainz 녹음 검색(`utils/musicBrainzCover.ts`, 한국 곡도 한글로 등록돼 있다) →
     release-group 표지(`coverartarchive.org/release-group/<id>/front-500`, 없으면 404). 판정은 Deezer와 같은 `pickDeezerCover`를 거친다.
     MusicBrainz는 초당 1회 한도와 연락처 있는 User-Agent를 요구한다. Actions는 공용 IP라 503이 잦아(2026-12-29 첫 실행에서 100곡 중 79곡 실패)
     요청 간격을 2초로 두고, 503이면 Retry-After만큼(없으면 5·15·30·60초) 쉬고 다시 묻는다. `SONG_IMAGE_COVER_MAX_MINUTES`(75)가 지나면 남은 곡은 건너뛴다.
-- **CAA 저장** (`pnpm song-images-caa`, `song_images.yml` `source=caa-save`, 스키마 `apps/web/song-cover-search-schema.sql`):
-  표지 없는 곡(기본 금영 번호 있는 곡, `SONG_IMAGE_CAA_SCOPE=all`이면 전체)을 `SONG_IMAGE_CAA_LIMIT`(300)곡씩 찾는다.
-  검색·판정은 드라이런과 같은 `crawling/coverSources.ts`다. 같은 release-group은 파일 하나(`caa/release-group/<MBID>-<hash>.webp`)를 여러 곡이 쓴다.
-  - 못 찾은 곡은 `song_cover_searches`(status `not_found`)에, 503·받기 실패는 `error`로 남긴다. 재시도 규칙은 `utils/coverSearchRetry.ts`:
-    오류는 1일 뒤, 못 찾음은 60일 뒤 최대 3회. 대상 조회는 `song_images` 반조인 + 찾기 기록 임베드라 1,000행 페이지로 넘기며 메모리에서 거른다.
-  - 드라이런은 기록도 남기지 않는다. 아직 수동 전용이다 — 소량 저장 결과를 확인한 뒤 매일 실행에 붙인다.
+- **외부 출처 저장** (`pnpm song-images-covers`, `song_images.yml` `source=covers-save`, 스키마 `apps/web/song-cover-search-schema.sql` + `song-cover-deezer-schema.sql`):
+  표지 없는 곡(기본 금영 번호 있는 곡, `SONG_IMAGE_COVER_SCOPE=all`이면 전체)을 `SONG_IMAGE_COVER_LIMIT`(300)곡씩, 곡마다 `SONG_IMAGE_COVER_CHAIN`(기본 `deezer`. 2026-12-31 사용자 결정으로 Deezer만, CAA는 `deezer,caa`로 켤 수 있다) 순서로 찾아
+  처음 찾은 출처의 표지를 저장한다. 검색·판정은 드라이런과 같은 `crawling/coverSources.ts`다. 같은 앨범은 파일 하나(`deezer/album/<id>-<hash>.webp`, `caa/release-group/<MBID>-<hash>.webp`)를 여러 곡이 쓴다.
+  - 찾기 기록 `song_cover_searches`는 **출처별**이다(pk song_id+source). 못 찾음은 `not_found`, 503·받기 실패는 `error`. 재시도 규칙(`utils/coverSearchRetry.ts`)도 출처마다 따로 본다:
+    오류는 1일 뒤, 못 찾음은 60일 뒤 최대 3회. 쉬는 출처는 건너뛰고 다음 출처를 본다. 표지를 붙이면 그 곡의 기록을 모두 지운다.
+  - 대상 조회는 `song_images` 반조인 + 찾기 기록 임베드라 1,000행 페이지로 넘기며 메모리에서 거른다.
+  - 드라이런은 기록도 남기지 않는다. **매일** `song_covers_daily.yml`이 Deezer만 1,000곡씩 저장한다(2027-01-01 사용자 결정, 45분 예산). 수동 `song_images.yml`과 concurrency 그룹 `song-images-storage`를 함께 쓴다. CAA만 쓰던 2026-12-30 시험(300곡)에서 63곡을 저장했다(`source=caa`).
 - 삭제는 `pnpm song-images-purge`로 Storage 파일 → `image_assets` 순으로 한다(`song_images`는 cascade). SQL로 행만 지우면 파일이 고아로 남는다.
 
 ### TJ 반주 버전 뱃지 파이프라인
@@ -476,8 +482,12 @@ publishInstagramToBuffer.ts (pnpm ig-publish)
 
 - **Meta Graph API를 직접 쓰지 않는다.** Meta 앱·토큰 발급·공개 이미지 저장소가 필요 없도록 Buffer에 연결한 인스타 계정으로 올린다. 키는 `BUFFER_API_KEY` 하나다. Buffer 키는 만료가 있어(7일~1년 중 선택) 만료되면 401로 실패한다. 업로드에는 `assets:read`·`assets:write` 권한이 필요하다(2026-12-03 이전 키에는 없다).
 - **캐러셀은 `type: post`에 이미지를 여러 장 붙인다.** `PostType`에 `carousel`이 있지만 인스타그램은 post·story·reel만 받는다. 첫 장 비율이 3:4~1.91:1 안이어야 자동 게시된다(우리는 4:5).
-- **모드**: `preview`(Buffer 호출 없음, 캡션 출력) / `draft`(Buffer 초안, 사람이 예약해야 올라감) / `queue`(Buffer 게시 시간표 다음 칸) / `now`. 키가 없으면 어떤 모드든 preview로 돈다(경고만).
-- 캡션 첫 줄(`🎤 노래방 신곡 | 12월 4주차 (12.20–26)`, 일본곡은 `노래방 J-POP 신곡`)이 중복 판별 기준이다. 곡 줄은 `제목 - 가수 · TJ 11111 / KY 22222`(없는 번호는 줄에서 뺀다. 이미지만 칸이 있어 `-`)라 TJ판도 제목에 "TJ"를 쓰지 않는다(2026-12-30 사용자 결정). KY판만 `금영(KY) 노래방 신곡`으로 구분한다. 형식을 바꾸면 바꾼 직후 한 번은 중복 판별이 안 된다.
+- **모드**: `preview`(Buffer 호출 없음, 캡션 출력) / `check`(Buffer 읽기만: 최근 4일 게시물 목록과 중복 판정 출력, 아무것도 안 만듦) / `draft`(Buffer 초안, 사람이 예약해야 올라감) / `queue`(Buffer 게시 시간표 다음 칸) / `now`. 키가 없으면 어떤 모드든 preview로 돈다(경고만).
+- **신곡 게시물은 스토리로도 함께 올린다**(2026-12-30 사용자 결정, 인기곡은 제외). `ig-recent-images`가 장마다 9:16(1080x1920) 스토리 이미지(`TJ-general-1-story.jpg`, manifest의 `storyFiles`)를 같이 만든다. 카드는 피드와 같고 위아래 여백(인스타 UI가 덮는 자리)에 배경을 채운 뒤, 아래에 "구글에서 singcode를 검색하세요"를 적는다(2026-12-31 사용자 결정) — 자동 게시 스토리에는 링크 스티커를 못 붙인다. 끄려면 저장소 변수 `IG_STORY=false`.
+  - 스토리는 별도 Buffer 게시물(`metadata.instagram.type: story`, `shouldShareToFeed: false`, 이미지 10장까지)이다. **queue 모드에서는 포스트가 받은 `dueAt`으로 `customScheduled` 예약**해 같은 시각에 올라간다(둘 다 대기열에 넣으면 스토리가 다음 칸으로 밀린다). 포스트 시각을 모르면 대기열에 넣고 경고한다. draft는 둘 다 초안, now는 둘 다 바로 게시다. 규칙은 `planStorySchedule`(단위 테스트).
+  - 스토리 본문은 `노래방 신곡 | 12월 4주차` 한 줄이다(`buildStoryHeadline`, 2026-12-31 사용자 결정, 금영판은 앞에 `금영(KY) `). 이모지·날짜 범위가 없어 포스트 첫 줄과 겹치지 않는다. 본문은 인스타에 안 보이지만 중복 판별에 쓴다. 포스트가 이미 있어도 스토리는 따로 확인해서, 스토리에서 실패한 실행을 다시 돌리면 스토리만 채운다.
+  - 무료 요금제는 채널당 동시 예약 10개라, 신곡 포스트 2 + 스토리 2 + 인기곡 1이 한 주에 예약된다.
+- 캡션 첫 줄(`🎤 노래방 신곡 | 12월 4주차 (12.20–26)`, 일본곡은 `노래방 J-POP 신곡`)이 중복 판별 기준이다(앞뒤 공백·`\r\n`·NFC를 맞춰 비교, `findDuplicate`). 곡 줄은 `제목 - 가수 · TJ 11111 / KY 22222`(없는 번호는 줄에서 뺀다. 이미지만 칸이 있어 `-`)라 TJ판도 제목에 "TJ"를 쓰지 않는다(2026-12-30 사용자 결정). KY판만 `금영(KY) 노래방 신곡`으로 구분한다. 형식을 바꾸면 바꾼 직후 한 번은 중복 판별이 안 된다.
 - 해시태그는 5개까지다(인스타그램이 2025-12부터 게시물당 5개로 제한). 캡션은 2,200자(줄바꿈은 2자로 셈)를 넘으면 뒤쪽 곡부터 줄이고 "외 N곡"으로 적는다.
 - Buffer 무료 요금제 API 한도는 24시간 600회·30일 1,000회(채널당)다. 한 번 게시에 GraphQL 요청 5회 안팎이고, 이미지 업로드는 이 한도에 세지 않는다(분당 30·시간당 300 별도).
 
@@ -495,6 +505,7 @@ publishInstagramToBuffer.ts (pnpm ig-publish)
 | `crawl_tj_chart.yml`           | 매달 1일 01:27   | 매달 1일 10:27   | 30분     | `pnpm tj-chart`                                          |
 | `backfill_artists.yml`         | 매달 1일 01:47   | 매달 1일 10:47   | 120분    | `pnpm backfill-artists` (스케줄은 최근 35일치만)         |
 | `crawl_tj_all_number.yml`      | 없음 (수동 전용) | 없음 (수동 전용) | 360분    | `pnpm tj-all-number` (1만 단위 10구간 matrix)            |
+| `song_covers_daily.yml`        | 매일 17:53       | 매일 02:53       | 60분     | `pnpm song-images-covers` (Deezer, 1,000곡, 저장)        |
 | `song_images.yml`              | 없음 (수동 전용) | 없음 (수동 전용) | 90분     | `pnpm song-images` (기본 드라이런, `apply` 체크 시 저장) |
 | `ky_manana_backfill.yml`       | 없음 (수동 전용) | 없음 (수동 전용) | 150분    | `pnpm ky-manana` (기본 미리보기, `apply` 체크 시 저장)   |
 | `ky_audit.yml`                 | 없음 (수동 전용) | 없음 (수동 전용) | 355분    | `pnpm ky-audit` (기본 미리보기, 캐시로 이어 하기)        |

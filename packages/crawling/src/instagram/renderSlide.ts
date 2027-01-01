@@ -264,3 +264,53 @@ export async function renderSlideJpeg(songs: InstaSong[], meta: RenderMeta): Pro
   });
   return sharp(Buffer.from(svg)).jpeg({ quality: 92 }).toBuffer();
 }
+
+const STORY_HEIGHT = 1920;
+/**
+ * 스토리 화면 위아래는 인스타가 프로필 줄·답장 칸으로 덮는다(각각 약 250px).
+ * 피드 카드(1350px)를 그 사이에 두고, 남는 아래쪽에 안내 문구를 넣는다.
+ */
+const STORY_TOP = 250;
+/** 자동 게시 스토리에는 링크 스티커를 못 붙여서, 어디로 가면 되는지 글로 적는다(문구는 2026-12-31 사용자 결정). */
+export const STORY_CALL_TO_ACTION = '구글에서 singcode를 검색하세요';
+
+/**
+ * 같은 장을 스토리(1080x1920, 9:16)로 렌더한다. 카드 디자인은 피드와 똑같이 두어
+ * 포스트와 스토리가 한 게시물로 보이게 하고, 남는 위아래만 같은 배경색으로 채운다.
+ */
+export async function renderStoryJpeg(songs: InstaSong[], meta: RenderMeta): Promise<Buffer> {
+  fontsCache ??= loadFonts();
+  const tree = h(
+    {
+      flexDirection: 'column',
+      alignItems: 'center',
+      width: WIDTH,
+      height: STORY_HEIGHT,
+      background: COLOR.bg,
+      paddingTop: STORY_TOP,
+      boxSizing: 'border-box',
+      fontFamily: 'Pretendard',
+      color: COLOR.ink,
+    },
+    [
+      buildTree(songs, meta),
+      h(
+        {
+          marginTop: 40,
+          padding: '18px 36px',
+          background: COLOR.ink,
+          color: COLOR.bg,
+          fontSize: 40,
+          fontWeight: 700,
+        },
+        STORY_CALL_TO_ACTION,
+      ),
+    ],
+  );
+  const svg = await satori(tree as Parameters<typeof satori>[0], {
+    width: WIDTH,
+    height: STORY_HEIGHT,
+    fonts: fontsCache,
+  });
+  return sharp(Buffer.from(svg)).jpeg({ quality: 92 }).toBuffer();
+}

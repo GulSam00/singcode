@@ -1,31 +1,17 @@
 'use client';
 
+import { useState } from 'react';
+
 import { ArtistRankingItem } from '@/types/artistVote';
 import { cn } from '@/utils/cn';
 import { formatVoteShare } from '@/utils/formatVoteShare';
 
 import ArtistName from './ArtistName';
-import ArtistPortrait, { PortraitTone } from './ArtistPortrait';
+import ArtistPortrait from './ArtistPortrait';
 import WinStars from './WinStars';
 
-/**
- * 1~3위 액자 카드의 톤·크기. 1위만 한 단계 크게 둬서 위계를 남긴다.
- * 2·3위는 은·동 대신 황동 하나를 그대로 나눠 쓴다(이유는 PortraitTone 주석 참고).
- * 둘의 카드가 완전히 같으므로, 크기 차이를 1위와의 사이에만 두는 지금 배치를 유지해야
- * 2위와 3위가 순위 라벨과 순서로만 구분된다.
- */
-const MEDAL = {
-  1: { tone: 'gold', size: 96, card: 'border-amber-500 bg-amber-500/10' },
-  2: { tone: 'brass', size: 80, card: 'border-[#a38c64] bg-[#a38c64]/10' },
-  3: { tone: 'brass', size: 80, card: 'border-[#a38c64] bg-[#a38c64]/10' },
-} satisfies Record<number, { tone: PortraitTone; size: number; card: string }>;
-
-/**
- * 액자가 차지하는 자리의 폭. 액자 자체는 순위마다 작아져도 이 칸은 1위 크기로 고정한다.
- * 칸이 액자를 따라 줄면 오른쪽 본문이 카드마다 다른 지점에서 시작해, 세 카드를 세로로
- * 쌓았을 때 이름 줄이 계단처럼 어긋난다. 1위 크기를 그대로 참조해 둘이 벌어지지 않게 한다.
- */
-const PORTRAIT_SLOT = MEDAL[1].size;
+/** 'YYYY-MM-01' → '12월' */
+const toMonthLabel = (month: string) => `${Number(month.slice(5, 7))}월`;
 
 /**
  * 4위 아래 막대의 농도. 같은 색 하나를 옅게 단계지어 구간을 구분한다.
@@ -40,60 +26,110 @@ const BAR_TONES = [
 const getBarTone = (rank: number) =>
   BAR_TONES.find(tone => rank >= tone.from && rank <= tone.to)?.bar ?? 'bg-foreground/25';
 
-interface MedalCardProps {
+interface WinnerPosterProps {
+  item: ArtistRankingItem;
+  month: string;
+}
+
+/**
+ * 1위 — 사진을 화면 폭 가득 포스터로 깐다.
+ *
+ * 지금까지 확정된 달 대부분이 후보 한 명이라, 작은 카드 하나만 두면 화면이 텅 빈다.
+ * 결과 화면의 주인공은 1위 한 명이므로 그 한 명이 화면을 채우게 한다. 후보가 여럿인 달은
+ * 포스터 아래로 2·3위 카드와 4위 이하 목록이 이어 붙는다.
+ */
+function WinnerPoster({ item, month }: WinnerPosterProps) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showImage = !!item.artistImage && failedUrl !== item.artistImage;
+  const name = item.artistKo && item.artistKo !== item.artist ? item.artistKo : item.artist;
+  const originalName = name !== item.artist ? item.artist : null;
+
+  return (
+    <div className="relative aspect-[4/4.3] w-full overflow-hidden rounded-3xl bg-amber-950">
+      {showImage ? (
+        // next/image가 아닌 이유: image_url 도메인이 정해져 있지 않고 remotePatterns가 없다(ArtistPortrait와 같다).
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={item.artistImage ?? undefined}
+          alt={item.artist}
+          className="absolute inset-0 h-full w-full object-cover"
+          onError={() => setFailedUrl(item.artistImage)}
+        />
+      ) : (
+        // 사진이 아직 없으면(배치가 다음 날 채운다) 금빛 바탕에 이니셜을 크게 둔다.
+        <span
+          aria-hidden
+          className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-amber-400 to-amber-800 text-[9rem] font-black text-amber-950/30"
+        >
+          {name.slice(0, 1)}
+        </span>
+      )}
+      {/* 사진이 밝아도 흰 글자가 읽히도록 아래쪽만 어둡게 깐다. */}
+      <span
+        aria-hidden
+        className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 via-45% to-transparent to-75%"
+      />
+
+      {/* 역대 우승 별은 포스터 왼쪽 위에 새긴다. 별을 누르면 그 달의 상세가 열린다. */}
+      <WinStars artist={item.artist} wins={item.wins} className="absolute top-4 left-4 w-auto" />
+
+      <div className="absolute inset-x-0 bottom-0 flex flex-col p-5 text-white">
+        <span className="text-sm font-extrabold text-amber-300">
+          {toMonthLabel(month)}의 아티스트
+        </span>
+        <span className="mt-1 text-3xl leading-tight font-black break-keep">{name}</span>
+        {originalName && <span className="mt-0.5 text-sm text-white/80">{originalName}</span>}
+
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          <StatChip>
+            <strong className="text-amber-300 tabular-nums">{item.totalVotes}P</strong> 득표
+          </StatChip>
+          {item.topVoterNickname && (
+            <StatChip>
+              최다 투표 {item.topVoterNickname}
+              {item.topVoterAmount !== null && ` ${item.topVoterAmount}P`}
+            </StatChip>
+          )}
+          {item.wins.length > 1 && (
+            <StatChip>
+              통산 <strong className="text-amber-300 tabular-nums">{item.wins.length}회</strong>{' '}
+              우승
+            </StatChip>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StatChip({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-bold backdrop-blur-sm">
+      {children}
+    </span>
+  );
+}
+
+interface RunnerCardProps {
   item: ArtistRankingItem;
   total: number;
 }
 
-/** 1~3위 — 왼쪽 액자, 오른쪽 정보 */
-function MedalCard({ item, total }: MedalCardProps) {
-  const medal = MEDAL[item.rank as 1 | 2 | 3];
-
+/** 2·3위 — 포스터 아래 나란히 놓는 작은 카드. "2위 · 30.0% · 30P" 순서로 적는다. */
+function RunnerCard({ item, total }: RunnerCardProps) {
   return (
-    <div className={cn('flex w-full flex-col gap-3 rounded-xl border-2 p-4', medal.card)}>
-      {/* 역대 우승 표식 — 프로 스포츠가 엠블럼 위에 우승 별을 달듯 카드 맨 위에 새긴다. */}
-      <WinStars artist={item.artist} wins={item.wins} />
-
-      <div className="flex w-full items-center gap-4">
-        {/* 작은 액자는 1위와 같은 폭의 칸 안에 가운데로 놓는다.
-            왼쪽으로 붙이면 액자 오른쪽에만 빈 자리가 생겨 칸을 고정한 티가 난다. */}
-        <span className="flex shrink-0 justify-center" style={{ width: PORTRAIT_SLOT }}>
-          <ArtistPortrait
-            name={item.artist}
-            imageUrl={item.artistImage}
-            size={medal.size}
-            tone={medal.tone}
-          />
+    <div className="bg-card flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl border p-2">
+      <ArtistPortrait name={item.artist} imageUrl={item.artistImage} size={48} tone="brass" />
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-[11px] font-extrabold text-[#8a7450] tabular-nums dark:text-[#d3bf95]">
+          {item.rank}위 · {formatVoteShare(item.totalVotes, total)} · {item.totalVotes}P
         </span>
-
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          {item.rank === 1 ? (
-            <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
-              🏆 이달의 아티스트
-            </span>
-          ) : (
-            <span className="text-muted-foreground text-xs font-bold">{item.rank}위</span>
-          )}
-
-          <ArtistName
-            name={item.artist}
-            artistKo={item.artistKo}
-            className={item.rank === 1 ? 'text-lg font-bold' : 'text-base font-bold'}
-          />
-
-          <span className="text-muted-foreground text-sm">
-            <span className="text-foreground font-bold tabular-nums">{item.totalVotes}</span>P ·{' '}
-            <span className="tabular-nums">{formatVoteShare(item.totalVotes, total)}</span>
-          </span>
-
-          {item.topVoterNickname && (
-            <span className="text-muted-foreground truncate text-xs">
-              최다 투표 {item.topVoterNickname}
-              {item.topVoterAmount !== null && ` (${item.topVoterAmount}P)`}
-            </span>
-          )}
-        </span>
-      </div>
+        <ArtistName
+          name={item.artist}
+          artistKo={item.artistKo}
+          className="truncate text-sm font-bold"
+        />
+      </span>
     </div>
   );
 }
@@ -136,20 +172,32 @@ function BarRow({ item, total, maxVotes }: BarRowProps) {
 
 interface ArtistRankingBoardProps {
   items: ArtistRankingItem[];
+  /** 조회 중인 달(YYYY-MM-01). 포스터의 "N월의 아티스트"에 쓴다. */
+  month: string;
 }
 
-export default function ArtistRankingBoard({ items }: ArtistRankingBoardProps) {
+export default function ArtistRankingBoard({ items, month }: ArtistRankingBoardProps) {
   const total = items.reduce((sum, item) => sum + item.totalVotes, 0);
   const maxVotes = Math.max(...items.map(item => item.totalVotes), 1);
 
-  const medalists = items.filter(item => item.rank <= 3);
+  // 공동 1위는 집계 규칙(rankArtistVotes)이 동점을 갈라 한 명만 1위로 두므로 첫 줄이 곧 우승자다.
+  const [winner] = items;
+  const runners = items.filter(item => item.rank === 2 || item.rank === 3);
   const rest = items.filter(item => item.rank >= 4);
+
+  if (!winner) return null;
 
   return (
     <div className="flex flex-col gap-3">
-      {medalists.map(item => (
-        <MedalCard key={item.artist} item={item} total={total} />
-      ))}
+      <WinnerPoster item={winner} month={month} />
+
+      {runners.length > 0 && (
+        <div className="flex gap-2.5">
+          {runners.map(item => (
+            <RunnerCard key={item.artist} item={item} total={total} />
+          ))}
+        </div>
+      )}
 
       {rest.length > 0 && (
         <div className="flex flex-col">

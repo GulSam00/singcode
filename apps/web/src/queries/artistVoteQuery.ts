@@ -3,7 +3,9 @@ import axios from 'axios';
 import { useEffect } from 'react';
 
 import {
+  getArtistHallOfFame,
   getArtistRankings,
+  getArtistVoteLive,
   getArtistVoters,
   getCurrentArtistOfMonth,
   getMyArtistVotes,
@@ -53,6 +55,8 @@ export const useSaveArtistVotesMutation = () => {
     // 중간에 실패해도 이미 반영된 건 남으므로, 성공/실패 관계없이 서버 값을 다시 읽어 화면을 맞춘다.
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['myArtistVotes'] });
+      // 내 표가 바로 타일에 반영돼야 "넣었다"는 감각이 생긴다. 공개 마감 뒤에는 값이 그대로라 무해하다.
+      queryClient.invalidateQueries({ queryKey: ['artistVoteLive'] });
       queryClient.invalidateQueries({ queryKey: ['userCheckIn'] });
       queryClient.invalidateQueries({ queryKey: ['pointLogs'] });
     },
@@ -111,6 +115,39 @@ export const useCurrentArtistOfMonthQuery = () => {
       const response = await getCurrentArtistOfMonth();
       if (!response.success) return null;
       return response.data ?? null;
+    },
+    staleTime: 1000 * 60 * 30,
+  });
+};
+
+/**
+ * 진행 중인 달의 실시간 1~3위.
+ * 화면을 켜 둔 동안 1분마다 다시 읽는다. 집계는 DB가 표가 바뀔 때 미리 해 두므로
+ * 읽기는 한 줄 조회라 짧은 주기도 부담이 없다. 실패는 던져서 isError로 남긴다 —
+ * 빈 현황("아직 표가 없어요")과 조회 실패가 같은 모양으로 보이면 안 된다.
+ */
+export const useArtistVoteLiveQuery = () => {
+  return useQuery({
+    queryKey: ['artistVoteLive'],
+    queryFn: async () => {
+      const response = await getArtistVoteLive();
+      if (!response.success) throw new Error(response.error ?? '투표 현황을 불러오지 못했어요');
+      if (!response.data) throw new Error('투표 현황 응답이 비어 있어요');
+      return response.data;
+    },
+    staleTime: 1000 * 30,
+    refetchInterval: 1000 * 60,
+  });
+};
+
+/** 명예의 전당. 확정 배치가 하루 한 번 도니 자주 다시 읽을 필요가 없다. */
+export const useArtistHallOfFameQuery = () => {
+  return useQuery({
+    queryKey: ['artistHallOfFame'],
+    queryFn: async () => {
+      const response = await getArtistHallOfFame();
+      if (!response.success) throw new Error(response.error ?? '명예의 전당을 불러오지 못했어요');
+      return response.data;
     },
     staleTime: 1000 * 60 * 30,
   });

@@ -1,8 +1,10 @@
 import { ApiResponse } from '@/types/apiRoute';
 import {
   ArtistRankingResponse,
+  ArtistVoteLive,
   ArtistVoter,
   CurrentArtistOfMonth,
+  HallOfFameResponse,
   MyArtistVote,
 } from '@/types/artistVote';
 
@@ -36,5 +38,15 @@ export async function getCurrentArtistOfMonth() {
   const response = await instance.get<ApiResponse<CurrentArtistOfMonth | null>>(
     '/artist-vote/current-winner',
   );
+  return response.data;
+}
+
+export async function getArtistVoteLive() {
+  const response = await instance.get<ApiResponse<ArtistVoteLive>>('/artist-vote/live');
+  return response.data;
+}
+
+export async function getArtistHallOfFame() {
+  const response = await instance.get<ApiResponse<HallOfFameResponse>>('/artist-vote/hall-of-fame');
   return response.data;
 }

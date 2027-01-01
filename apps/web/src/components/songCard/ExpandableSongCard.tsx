@@ -14,6 +14,7 @@ import SongPromotionModal from '@/components/SongPromotionModal';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
+import useArtistOfMonth from '@/hooks/useArtistOfMonth';
 import useAuthStore from '@/stores/useAuthStore';
 import { Song } from '@/types/song';
 import { cn } from '@/utils/cn';
@@ -22,6 +23,11 @@ import { splitDisplay } from '@/utils/songDisplay';
 import SongActionButtons from './SongActionButtons';
 
 const COPYABLE_TEXT = 'hover:text-accent cursor-pointer hover:underline hover:underline-offset-4';
+
+const KARAOKE_BRANDS = [
+  { key: 'tj', label: 'TJ', chipClassName: 'bg-brand-tj/12', labelClassName: 'text-brand-tj' },
+  { key: 'ky', label: '금영', chipClassName: 'bg-brand-ky/12', labelClassName: 'text-brand-ky' },
+] as const;
 
 export interface ExpandableSongCardProps<T extends Song> {
   song: T;
@@ -44,6 +50,11 @@ export interface ExpandableSongCardProps<T extends Song> {
   leading?: ReactNode;
   /** 번호 줄 아래에 항상 보이는 요소. 부를 곡 화면의 순서 이동·삭제 버튼 자리. */
   footer?: ReactNode;
+  /**
+   * false면 펼치기(액션 버튼·댓글)를 끄고 번호만 보여준다. 차트 허브 미리보기처럼
+   * "훑어보고 전체 보기로 들어가는" 자리에서 쓴다. 기본값 true.
+   */
+  expandable?: boolean;
   className?: string;
 }
 
@@ -68,6 +79,7 @@ function ExpandableSongCard<T extends Song>({
   variant = 'card',
   leading,
   footer,
+  expandable = true,
   className,
 }: ExpandableSongCardProps<T>) {
   const { id, title, artist, title_ko, artist_ko, num_tj, num_ky, badges, image_url } = song;
@@ -79,6 +91,10 @@ function ExpandableSongCard<T extends Song>({
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [isPromotionOpen, setIsPromotionOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+
+  // 가상 곡(가이드 투어)은 실제 아티스트가 아니므로 리본을 달지 않는다.
+  const { label: artistOfMonthLabel, isArtistOfMonth } = useArtistOfMonth();
+  const showArtistOfMonth = !isDemo && !!artistOfMonthLabel && isArtistOfMonth(artist);
 
   const withAuth = (message: string, action: () => void) => () => {
     if (!isAuthenticated) {
@@ -105,6 +121,26 @@ function ExpandableSongCard<T extends Song>({
   );
   const handleClickPromotion = withAuth('로그인하고 곡 홍보 기능을 사용해보세요!', () =>
     setIsPromotionOpen(true),
+  );
+
+  // 번호가 카드를 여는 가장 큰 이유라 브랜드색이 옅게 깔린 칩으로 먼저 보이게 한다.
+  // 번호 자릿수가 달라도 칩 너비가 흔들리지 않도록 tabular-nums를 쓴다.
+  const karaokeNumbers = (
+    <div className="flex gap-1.5">
+      {KARAOKE_BRANDS.map(({ key, label, chipClassName, labelClassName }) => (
+        <div
+          key={key}
+          className={cn(
+            'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold tabular-nums',
+            chipClassName,
+          )}
+        >
+          <span className={cn('text-[11px] font-extrabold', labelClassName)}>{label}</span>
+          {/* 금영 번호가 비어 있는 곡이 있어 자리만 남기지 않고 대시로 보여준다 */}
+          <span>{(key === 'tj' ? num_tj : num_ky) || '-'}</span>
+        </div>
+      ))}
+    </div>
   );
 
   const body = (
@@ -148,48 +184,44 @@ function ExpandableSongCard<T extends Song>({
           </div>
         </div>
 
-        {/* 노래방 번호 — 줄 전체가 펼치기 토글이다 */}
-        <div
-          className="hover:bg-muted/40 active:bg-muted/60 flex cursor-pointer items-center justify-between rounded-md border-b p-1 transition-colors"
-          onClick={toggleExpanded}
-          data-tour="card-expand-toggle"
-        >
-          <div className="flex space-x-4">
-            <div className="flex w-[70px] items-center">
-              <span className="text-brand-tj mr-1 text-xs font-bold">TJ</span>
-              <span className="text-sm font-medium">{num_tj}</span>
-            </div>
-            <div className="flex w-[70px] items-center">
-              <span className="text-brand-ky mr-1 text-xs font-bold">금영</span>
-              <span className="text-sm font-medium">{num_ky}</span>
-            </div>
-          </div>
-
-          <Button
-            variant="ghost"
-            className="h-10 w-10"
-            aria-label={isExpanded ? '곡 기능 접기' : '곡 기능 펼치기'}
-            aria-expanded={isExpanded}
-            onClick={e => {
-              e.stopPropagation();
-              toggleExpanded();
-            }}
+        {/* 노래방 번호 — 펼칠 수 있는 카드에서는 줄 전체가 펼치기 토글이다 */}
+        {expandable ? (
+          <div
+            className="hover:bg-muted/40 active:bg-muted/60 flex cursor-pointer items-center justify-between rounded-lg py-0.5 transition-colors"
+            onClick={toggleExpanded}
+            data-tour="card-expand-toggle"
           >
-            <ChevronDown
-              className={cn(
-                'h-5 w-5 transition-transform duration-200',
-                isExpanded && 'rotate-180',
-              )}
-            />
-          </Button>
-        </div>
+            {karaokeNumbers}
+
+            <Button
+              variant="ghost"
+              className="text-muted-foreground h-10 w-10"
+              aria-label={isExpanded ? '곡 기능 접기' : '곡 기능 펼치기'}
+              aria-expanded={isExpanded}
+              onClick={e => {
+                e.stopPropagation();
+                toggleExpanded();
+              }}
+            >
+              <ChevronDown
+                className={cn(
+                  'h-5 w-5 transition-transform duration-200',
+                  isExpanded && 'rotate-180',
+                )}
+              />
+            </Button>
+          </div>
+        ) : (
+          // 토글이 없으니 hover·커서 같은 "눌러 보세요" 신호도 뺀다. 높이는 토글 줄(버튼 h-10 + py-0.5)과 맞춘다.
+          <div className="flex h-11 items-center">{karaokeNumbers}</div>
+        )}
       </div>
 
       {footer}
 
       {/* 버튼 영역 - 애니메이션 적용 */}
       <AnimatePresence>
-        {isExpanded && (
+        {expandable && isExpanded && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
@@ -250,9 +282,24 @@ function ExpandableSongCard<T extends Song>({
     </div>
   );
 
+  // 카드 우측 상단 모서리에 붙는 금빛 리본. 모서리 둥글기를 카드와 맞춰 접힌 띠처럼 보이게 한다.
+  const artistOfMonthRibbon = showArtistOfMonth && (
+    <span className="pointer-events-none absolute top-0 right-0 z-10 rounded-bl-xl bg-gradient-to-r from-amber-200 to-amber-400 px-2.5 py-1 text-[10px] leading-none font-extrabold text-amber-950">
+      {artistOfMonthLabel}
+    </span>
+  );
+
   if (variant === 'row') {
     return (
-      <div className={cn('flex items-start gap-4 border-b px-4 py-3 last:border-0', className)}>
+      <div
+        className={cn(
+          'relative flex items-start gap-4 border-b px-4 py-3 last:border-0',
+          // 리본이 제목 줄을 덮지 않도록 리본 높이만큼 위를 띄운다. 긴 제목은 흐르는 글자라 가리면 끝이 잘린다.
+          showArtistOfMonth && 'pt-7',
+          className,
+        )}
+      >
+        {artistOfMonthRibbon}
         {leading}
         {body}
       </div>
@@ -260,7 +307,14 @@ function ExpandableSongCard<T extends Song>({
   }
 
   return (
-    <Card className={cn('w-full flex-row gap-4 overflow-hidden p-4', className)}>
+    <Card
+      className={cn(
+        'relative w-full flex-row gap-4 overflow-hidden p-4',
+        showArtistOfMonth && 'border-amber-300 pt-8 dark:border-amber-500/70',
+        className,
+      )}
+    >
+      {artistOfMonthRibbon}
       {leading}
       {body}
     </Card>

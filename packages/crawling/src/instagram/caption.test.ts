@@ -9,6 +9,7 @@ import {
   buildAltText,
   buildCaption,
   buildCaptionHeadline,
+  buildStoryHeadline,
   formatSongLine,
   measureCaption,
   stripTieIn,
@@ -169,5 +170,17 @@ describe('buildCaption 본문', () => {
     expect(lines[at(6) - 1]).toBe('');
     expect(lines[at(2) - 1]).not.toBe('');
     expect(lines[at(10) + 1]).toBe('');
+  });
+});
+
+describe('buildStoryHeadline', () => {
+  const period = { from: '2026-12-20', to: '2026-12-26' };
+  it('"노래방 신곡 | 12월 4주차" 양식이고 포스트 첫 줄과 다르다', () => {
+    const story = buildStoryHeadline({ edition: 'TJ', kind: 'general', period });
+    expect(story).toBe('노래방 신곡 | 12월 4주차');
+    expect(story).not.toBe(buildCaptionHeadline({ edition: 'TJ', kind: 'general', period }));
+    expect(buildStoryHeadline({ edition: 'TJ', kind: 'jpop', period })).toBe(
+      '노래방 J-POP 신곡 | 12월 4주차',
+    );
   });
 });

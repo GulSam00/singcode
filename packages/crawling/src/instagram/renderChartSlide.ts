@@ -110,7 +110,7 @@ const coverBox = (song: ChartSong, cover: string | undefined): Node =>
 
 /**
  * 곡 정보 칸. 신곡 이미지와 같은 규칙으로 한국어 표기를 먼저 크게 쓰고 원제를 아래에 작게 붙인다.
- * 줄 높이가 신곡 이미지의 절반이라 가수는 "한국어 · 원어" 한 줄로 합친다.
+ * 가수는 한국어 표기가 있으면 그것만 쓴다. 원어를 " · "로 뒤에 붙이지 않는다(2027-01-01 사용자 요청).
  */
 const songText = (song: ChartSong): Node => {
   const titleKo = translated(song.title_ko, song.title);
@@ -120,10 +120,7 @@ const songText = (song: ChartSong): Node => {
     ...(titleKo
       ? [h({ ...ellipsis, fontSize: 20, lineHeight: 1.3, color: COLOR.sub }, song.title)]
       : []),
-    h(
-      { ...ellipsis, fontSize: 23, lineHeight: 1.3, marginTop: 2 },
-      artistKo ? `${artistKo} · ${song.artist}` : song.artist,
-    ),
+    h({ ...ellipsis, fontSize: 23, lineHeight: 1.3, marginTop: 2 }, artistKo ?? song.artist),
   ]);
 };
 
