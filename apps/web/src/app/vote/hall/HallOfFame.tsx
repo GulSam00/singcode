@@ -17,15 +17,14 @@ import PointIcon from '../PointIcon';
 import { getWinnerYears, toDisplayName } from './hallOfFame';
 
 /**
- * 순위 숫자 윤곽선 색. 속이 빈 숫자라 테두리 색만으로 2위 은·3위 동을 나눈다.
+ * 순위 타일 색. 2위 은·3위 동은 금속 그라데이션, 4위부터는 차분한 회색 타일.
  * 1위는 큰 카드가 따로 있어 여기 없다.
  */
-const RANK_STROKE: Record<number, string> = {
-  2: '[-webkit-text-stroke-color:var(--color-slate-400)] dark:[-webkit-text-stroke-color:var(--color-slate-200)]',
-  3: '[-webkit-text-stroke-color:var(--color-orange-600)] dark:[-webkit-text-stroke-color:var(--color-orange-300)]',
+const RANK_TILE: Record<number, string> = {
+  2: 'bg-gradient-to-br from-slate-100 via-slate-300 to-slate-500 text-slate-900',
+  3: 'bg-gradient-to-br from-orange-200 via-orange-400 to-orange-800 text-orange-950',
 };
-const DEFAULT_RANK_STROKE =
-  '[-webkit-text-stroke-color:var(--color-zinc-400)] dark:[-webkit-text-stroke-color:var(--color-zinc-600)]';
+const DEFAULT_RANK_TILE = 'bg-muted text-muted-foreground';
 
 interface ArtistPhotoProps {
   name: string;
@@ -154,11 +153,11 @@ function RankRow({ rank, item }: { rank: number; item: HallOfFameItem | undefine
         ROW_PADDING_X,
       )}
     >
-      {/* 속이 빈 큰 숫자: 크기로 순위가 먼저 읽히되, 채운 글자보다 가벼워 이름을 누르지 않는다. */}
+      {/* 둥근 사각 타일: 줄마다 같은 크기라 순위 칸이 세로로 가지런히 선다. */}
       <span
         className={cn(
-          'w-8 shrink-0 text-center text-3xl leading-none font-black text-transparent italic [-webkit-text-stroke-width:1.4px]',
-          RANK_STROKE[rank] ?? DEFAULT_RANK_STROKE,
+          'flex size-8 shrink-0 items-center justify-center rounded-lg text-base font-black tabular-nums',
+          RANK_TILE[rank] ?? DEFAULT_RANK_TILE,
           !item && 'opacity-40',
         )}
       >
