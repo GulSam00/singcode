@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type KyFixInput,
+  isSameTitleMismatch,
   latestBySong,
   parseFixLogRows,
   parseFixPlanRows,
@@ -277,5 +278,22 @@ describe('빈 번호 채우기', () => {
     );
     expect(result.saves).toEqual([{ songId: 'a', newNo: '1' }]);
     expect(result.skipped.map(s => s.songId)).toEqual(['b', 'c', 'd', 'e']);
+  });
+});
+
+describe('isSameTitleMismatch', () => {
+  it('금영 제목이 TJ 제목과 같으면 true (가수 잘림 오탐)', () => {
+    expect(isSameTitleMismatch({ title: 'BENTLEY 1.5', kyLabel: 'BENTLEY 1.5 / 염' })).toBe(true);
+    expect(isSameTitleMismatch({ title: '애정표현', kyLabel: '애정 표현 / FLOWER' })).toBe(true);
+  });
+
+  it('제목이 다르거나 금영 표기가 없으면 false', () => {
+    expect(
+      isSameTitleMismatch({
+        title: '통일은 대박',
+        kyLabel: '마지막 사랑(드라마 "맛 좀 보실래요") / 신유',
+      }),
+    ).toBe(false);
+    expect(isSameTitleMismatch({ title: '윙크', kyLabel: '' })).toBe(false);
   });
 });
