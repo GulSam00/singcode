@@ -478,7 +478,7 @@ publishInstagramChartToBuffer.ts (pnpm ig-chart-publish)
 publish_instagram_artist.yml (workflow_run: Finalize Artist of the Month 성공 직후)
   └─ makeInstagramArtistImage.ts (pnpm ig-artist-images)
        └─ resolveArtistPostPlan()   # instagram/artistOfMonth.ts — 지난달, 게시 달 1일 18:00 KST
-       └─ getArtistOfMonthDB()      # monthly_artist_rankings rank 1 + artists(name_ko, image_url) + 그달까지 우승 수
+       └─ getArtistOfMonthDB()      # monthly_artist_rankings rank 1 + artists(name_ko, image_url)
        └─ prepareArtistPhoto()      # 사진을 티켓 칸(710x560의 2배)으로 잘라 JPEG data URI
        └─ renderArtistSlideJpeg()   # instagram/renderArtistSlide.ts — 라임 배경 + 기운 티켓(시안 B)
        └─ out/instagram-artist/YYYY-MM/artist-YYYY-MM.jpg + artist-manifest.json
@@ -487,7 +487,7 @@ publish_instagram_artist.yml (workflow_run: Finalize Artist of the Month 성공 
        └─ publishDrafts()           # PublishDraft.dueAt → planPostSchedule()
 ```
 
-- **매달 1일 18:00 KST에 지난달 1위를 올린다**(2027-01-01 사용자 결정). 디자인은 시안 B(라임 티켓)이고 "투표 1위 · N P" 문구는 없다. 제목은 `2026년 12월 / 이달의 아티스트` 두 줄.
+- **매달 1일 18:00 KST에 지난달 1위를 올린다**(2027-01-01 사용자 결정). 디자인은 시안 B(라임 티켓)이고 "투표 1위 · N P"·"우승 N회" 문구는 없다(2027-01-01 사용자 요청). 제목은 `2026년 12월 / 이달의 아티스트` 두 줄.
 - 시각은 cron이 아니라 **Buffer 예약(`customScheduled` + dueAt)** 으로 맞춘다. 확정 워크플로가 6~7시간 늦게 돌아도 1일 18시 전이면 그 시각에 올라간다. 18시가 지난 뒤에 돌면 바로 올리고 `::warning::`을 남긴다(`planPostSchedule`, 단위 테스트).
 - 확정 워크플로가 매일 돌아서 이 워크플로도 매일 깨어나지만, 이미지는 **1~3일(KST)에만** 만든다(`IG_ENFORCE_WINDOW`, `isArtistPostingWindow`). 1일 실행을 놓쳐도 2·3일에 따라잡고, 중복 판별(최근 4일)이 이미 올린 달을 건너뛴다. 확정이 실패한 날(conclusion ≠ success)은 돌지 않는다.
 - 자동 실행 모드는 저장소 변수 `IG_ARTIST_PUBLISH_MODE`(없으면 **queue**)다. 신곡·인기곡과 달리 기본이 queue인 건 시각이 정해진 게시물이라 초안으로 두면 18시에 못 올라가기 때문이다. 먼저 보려면 변수를 `draft`로 둔다.

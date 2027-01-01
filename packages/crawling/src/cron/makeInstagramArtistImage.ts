@@ -83,7 +83,6 @@ async function main() {
       month: plan.month,
       artist: winner.artist,
       artistKo: winner.artistKo,
-      wins: winner.wins,
       photo,
     }),
   );
@@ -94,7 +93,6 @@ async function main() {
     dueAt: plan.dueAt,
     artist: winner.artist,
     artistKo: winner.artistKo,
-    wins: winner.wins,
     hasPhoto: photo !== null,
     file,
     generatedAt: new Date().toISOString(),
@@ -102,7 +100,7 @@ async function main() {
   writeFileSync(join(dir, artistManifestFileName), JSON.stringify(manifest, null, 2) + '\n');
 
   console.log(
-    `[instagram-artist] ${monthKey} ${winner.artist} (우승 ${winner.wins}회, 사진 ${photo ? '있음' : '없음'}) → ${join(dir, file)}, 게시 ${plan.dueAt}`,
+    `[instagram-artist] ${monthKey} ${winner.artist} (사진 ${photo ? '있음' : '없음'}) → ${join(dir, file)}, 게시 ${plan.dueAt}`,
   );
 }
 

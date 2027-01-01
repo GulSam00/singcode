@@ -19,7 +19,6 @@ const manifest = (over: Partial<ArtistOfMonthManifest> = {}): ArtistOfMonthManif
   dueAt: '2027-01-01T09:00:00.000Z',
   artist: 'ASIAN KUNG-FU GENERATION',
   artistKo: '아시안 쿵푸 제너레이션',
-  wins: 1,
   hasPhoto: true,
   file: 'artist-2026-12.jpg',
   generatedAt: '2027-01-01T00:00:00.000Z',
@@ -128,9 +127,9 @@ describe('withCopula', () => {
 });
 
 describe('buildArtistAltText', () => {
-  it('달·이름·우승 횟수를 담는다', () => {
-    expect(buildArtistAltText(manifest({ wins: 2 }))).toBe(
-      '2026년 12월 이달의 아티스트 아시안 쿵푸 제너레이션(ASIAN KUNG-FU GENERATION). 우승 2회.',
+  it('달·이름을 담는다(우승 횟수는 2027-01-01 사용자 요청으로 뺐다)', () => {
+    expect(buildArtistAltText(manifest())).toBe(
+      '2026년 12월 이달의 아티스트 아시안 쿵푸 제너레이션(ASIAN KUNG-FU GENERATION).',
     );
   });
 });

@@ -42,7 +42,6 @@ export interface ArtistSlideInput {
   month: string;
   artist: string;
   artistKo: string | null;
-  wins: number;
   /** ARTIST_PHOTO_SIZE로 자른 JPEG data URI(`prepareArtistPhoto`). 없으면 잉크 바탕에 이니셜을 그린다. */
   photo: string | null;
 }
@@ -162,7 +161,6 @@ const ticketMain = (input: ArtistSlideInput, periodDot: string): Node => {
           ...(secondary
             ? [h({ fontSize: 28, fontWeight: 600, opacity: 0.7, marginTop: 8 }, secondary)]
             : []),
-          h({ fontSize: 30, fontWeight: 700, marginTop: 22 }, `우승 ${input.wins}회`),
         ],
       ),
     ],
