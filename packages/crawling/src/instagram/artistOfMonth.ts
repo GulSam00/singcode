@@ -32,8 +32,6 @@ export interface ArtistOfMonthManifest {
   artist: string;
   /** 한국어 표기. 없거나 원어와 같으면 null */
   artistKo: string | null;
-  /** 이 달까지의 누적 우승 횟수(이 달 포함) */
-  wins: number;
   /** 배경 사진을 넣었는지. 없으면 그래픽 티켓으로 그린다. */
   hasPhoto: boolean;
   file: string;
@@ -143,8 +141,6 @@ export function buildArtistCaption(manifest: ArtistOfMonthManifest): string {
 
 export function buildArtistAltText(manifest: ArtistOfMonthManifest): string {
   const { primary, secondary } = displayNames(manifest.artist, manifest.artistKo);
-  const text = `${formatYearMonth(manifest.month)} 이달의 아티스트 ${primary}${
-    secondary ? `(${secondary})` : ''
-  }. 우승 ${manifest.wins}회.`;
-  return text.slice(0, ALT_TEXT_LIMIT);
+  const name = secondary ? `${primary}(${secondary})` : primary;
+  return `${formatYearMonth(manifest.month)} 이달의 아티스트 ${name}.`.slice(0, ALT_TEXT_LIMIT);
 }

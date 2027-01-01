@@ -12,7 +12,8 @@ import type { ChartManifest, ChartManifestPost } from './chartManifest';
 import type { ChartSong } from './chartPosts';
 import { formatPeriodLabel, formatPeriodTitle } from './schedule';
 
-const HASHTAGS = ['#노래방', '#노래방인기곡', '#TJ노래방', '#노래추천', '#싱코드'] as const;
+// #TJ노래방은 뺀다(2027-01-01 사용자 요청). 제목·본문에서 TJ를 빼 종합 순위로 보이게 한 것과 같은 의도다.
+const HASHTAGS = ['#노래방', '#노래방인기곡', '#노래추천', '#싱코드'] as const;
 
 /**
  * 캡션에 싣는 장르별 순위 수. 이미지는 1~10위지만 캡션은 1~5위만 쓴다(2026-12-30 사용자 결정).
