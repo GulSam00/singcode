@@ -28,6 +28,8 @@
     "ig-recent-images": "tsx src/cron/makeInstagramRecentImages.ts",
     "ig-chart-images": "tsx src/cron/makeInstagramChartImages.ts",
     "ig-chart-publish": "tsx src/cron/publishInstagramChartToBuffer.ts",
+    "ig-artist-images": "tsx src/cron/makeInstagramArtistImage.ts",
+    "ig-artist-publish": "tsx src/cron/publishInstagramArtistToBuffer.ts",
     "ig-publish": "tsx src/cron/publishInstagramToBuffer.ts",
     "lint": "eslint .",
     "test": "vitest run",

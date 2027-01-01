@@ -49,25 +49,24 @@ const h = (style: Style, children?: Node[] | Node | string): Node => ({
   props: { style: { display: 'flex', ...style }, children },
 });
 
-export const loadFonts = () => {
+/** 기본은 Bold(700)·Regular(400) 두 벌이다. 더 굵은 글씨가 필요한 이미지(이달의 아티스트)는 extra로 더 읽는다. */
+export const loadFonts = (
+  extra: readonly { file: string; weight: 400 | 500 | 600 | 700 | 800 | 900 }[] = [],
+) => {
   // 한글과 가나·한자를 모두 담은 Pretendard JP 하나로 일본곡 원제까지 깨지지 않게 그린다.
   const require = createRequire(import.meta.url);
   const dir = join(require.resolve('pretendard-jp/package.json'), '..', 'dist', 'public', 'static');
   const read = (file: string) => readFileSync(join(dir, file));
   return [
-    {
-      name: 'Pretendard',
-      data: read('PretendardJP-Bold.otf'),
-      weight: 700 as const,
-      style: 'normal' as const,
-    },
-    {
-      name: 'Pretendard',
-      data: read('PretendardJP-Regular.otf'),
-      weight: 400 as const,
-      style: 'normal' as const,
-    },
-  ];
+    { file: 'PretendardJP-Bold.otf', weight: 700 as const },
+    { file: 'PretendardJP-Regular.otf', weight: 400 as const },
+    ...extra,
+  ].map(({ file, weight }) => ({
+    name: 'Pretendard',
+    data: read(file),
+    weight,
+    style: 'normal' as const,
+  }));
 };
 
 const ellipsis: Style = {

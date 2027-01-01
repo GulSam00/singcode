@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { BufferPostSummary } from './buffer';
-import { findDuplicate, planStorySchedule } from './bufferPublish';
+import { findDuplicate, planPostSchedule, planStorySchedule } from './bufferPublish';
 import { toStoryFileName } from './manifest';
 
 const post = (id: string, text: string, dueAt: string | null = null): BufferPostSummary => ({
@@ -62,5 +62,40 @@ describe('planStorySchedule', () => {
 describe('toStoryFileName', () => {
   it('피드 파일명 뒤에 -story를 붙인다', () => {
     expect(toStoryFileName('TJ-general-1.jpg')).toBe('TJ-general-1-story.jpg');
+  });
+});
+
+describe('planPostSchedule', () => {
+  const NOW = new Date('2027-02-01T00:30:00Z'); // 2/1 09:30 KST
+  const DUE = '2027-02-01T09:00:00.000Z'; // 2/1 18:00 KST
+
+  it('queue + 아직 안 지난 시각이면 그 시각으로 예약한다', () => {
+    expect(planPostSchedule('queue', DUE, NOW)).toEqual({
+      mode: 'customScheduled',
+      saveToDraft: false,
+      dueAt: DUE,
+    });
+  });
+
+  it('queue + 지난 시각이면 바로 올리고 경고한다', () => {
+    const plan = planPostSchedule('queue', DUE, new Date('2027-02-01T10:00:00Z'));
+    expect(plan.mode).toBe('shareNow');
+    expect(plan.saveToDraft).toBe(false);
+    expect(plan.warning).toContain('지나');
+  });
+
+  it('dueAt이 없으면 시간표 다음 칸에 넣는다', () => {
+    expect(planPostSchedule('queue', undefined, NOW)).toEqual({
+      mode: 'addToQueue',
+      saveToDraft: false,
+    });
+  });
+
+  it('draft는 시각이 있어도 초안으로 둔다', () => {
+    expect(planPostSchedule('draft', DUE, NOW)).toEqual({ mode: 'addToQueue', saveToDraft: true });
+  });
+
+  it('형식이 잘못된 시각은 예외를 던진다', () => {
+    expect(() => planPostSchedule('queue', 'not-a-date', NOW)).toThrow();
   });
 });

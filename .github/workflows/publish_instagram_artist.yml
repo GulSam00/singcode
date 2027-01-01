@@ -1,0 +1,73 @@
+name: Publish Instagram Artist of the Month
+
+on:
+  # 월간 확정(finalize_artist_of_month.yml)이 끝난 뒤에 돈다. 확정이 1위를 쓰고 사진까지 채운 다음이어야 한다.
+  # 확정 워크플로는 매일 돌므로 이 워크플로도 매일 깨어나지만, 스크립트가 매달 1~3일(KST)에만 이미지를 만든다.
+  # 인스타 게시 시각은 cron이 아니라 Buffer 예약(게시 달 1일 18:00 KST, 2027-01-01 사용자 결정)이 정한다 —
+  # GitHub 예약 실행은 6~7시간씩 늦게 시작해 18시에 맞춰 돌릴 수 없다. 18시가 지난 뒤에 돌면 바로 올린다.
+  workflow_run:
+    workflows: ["Finalize Artist of the Month"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "결과 달 YYYY-MM (비우면 지난달). 예약 시각은 그 다음 달 1일 18:00 KST"
+        required: false
+      mode:
+        description: "preview: 캡션만 출력 / check: Buffer 중복 확인만 / draft: Buffer 초안 / queue: 1일 18시 예약(지났으면 바로) / now: 바로 게시"
+        required: false
+        default: preview
+        type: choice
+        options: [preview, check, draft, queue, now]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # 확정이 실패한 날은 순위가 틀릴 수 있어 올리지 않는다.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    # 사진 한 장·이미지 한 장이라 1분 안쪽이다.
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+
+      - name: Setup crawling
+        uses: ./.github/actions/setup-crawling
+        with:
+          supabase-url: ${{ secrets.SUPABASE_URL }}
+          supabase-key: ${{ secrets.SUPABASE_KEY }}
+
+      - name: Make image - makeInstagramArtistImage.ts
+        working-directory: packages/crawling
+        env:
+          IG_ARTIST_MONTH: ${{ inputs.month }}
+          IG_ENFORCE_WINDOW: ${{ github.event_name == 'workflow_run' }}
+        run: pnpm run ig-artist-images
+
+      # 자동 실행의 모드는 저장소 변수 IG_ARTIST_PUBLISH_MODE로 정한다(없으면 queue = 1일 18시 예약).
+      # 먼저 초안으로 보고 싶으면 변수를 draft로 둔다. 같은 달을 두 번 올리지 않게 캡션 첫 줄로 중복을 거른다.
+      - name: Publish to Buffer - publishInstagramArtistToBuffer.ts
+        working-directory: packages/crawling
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          BUFFER_CHANNEL_ID: ${{ vars.BUFFER_CHANNEL_ID }}
+          IG_ARTIST_MONTH: ${{ inputs.month }}
+          IG_PUBLISH_MODE: ${{ inputs.mode || vars.IG_ARTIST_PUBLISH_MODE || 'queue' }}
+        run: pnpm run ig-artist-publish
+
+      - name: Upload image and manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instagram-artist-${{ github.run_id }}
+          path: packages/crawling/out/instagram-artist/
+          if-no-files-found: ignore
+          retention-days: 30
