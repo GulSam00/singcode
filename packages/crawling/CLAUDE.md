@@ -359,7 +359,7 @@ backfillSongImages.ts (pnpm song-images)
   - 찾기 기록 `song_cover_searches`는 **출처별**이다(pk song_id+source). 못 찾음은 `not_found`, 503·받기 실패는 `error`. 재시도 규칙(`utils/coverSearchRetry.ts`)도 출처마다 따로 본다:
     오류는 1일 뒤, 못 찾음은 60일 뒤 최대 3회. 쉬는 출처는 건너뛰고 다음 출처를 본다. 표지를 붙이면 그 곡의 기록을 모두 지운다.
   - 대상 조회는 `song_images` 반조인 + 찾기 기록 임베드라 1,000행 페이지로 넘기며 메모리에서 거른다.
-  - 드라이런은 기록도 남기지 않는다. 아직 수동 전용이다. CAA만 쓰던 2026-12-30 시험(300곡)에서 63곡을 저장했다(`source=caa`).
+  - 드라이런은 기록도 남기지 않는다. **매일** `song_covers_daily.yml`이 Deezer만 1,000곡씩 저장한다(2027-01-01 사용자 결정, 45분 예산). 수동 `song_images.yml`과 concurrency 그룹 `song-images-storage`를 함께 쓴다. CAA만 쓰던 2026-12-30 시험(300곡)에서 63곡을 저장했다(`source=caa`).
 - 삭제는 `pnpm song-images-purge`로 Storage 파일 → `image_assets` 순으로 한다(`song_images`는 cascade). SQL로 행만 지우면 파일이 고아로 남는다.
 
 ### TJ 반주 버전 뱃지 파이프라인
@@ -505,6 +505,7 @@ publishInstagramToBuffer.ts (pnpm ig-publish)
 | `crawl_tj_chart.yml`           | 매달 1일 01:27   | 매달 1일 10:27   | 30분     | `pnpm tj-chart`                                          |
 | `backfill_artists.yml`         | 매달 1일 01:47   | 매달 1일 10:47   | 120분    | `pnpm backfill-artists` (스케줄은 최근 35일치만)         |
 | `crawl_tj_all_number.yml`      | 없음 (수동 전용) | 없음 (수동 전용) | 360분    | `pnpm tj-all-number` (1만 단위 10구간 matrix)            |
+| `song_covers_daily.yml`        | 매일 17:53       | 매일 02:53       | 60분     | `pnpm song-images-covers` (Deezer, 1,000곡, 저장)        |
 | `song_images.yml`              | 없음 (수동 전용) | 없음 (수동 전용) | 90분     | `pnpm song-images` (기본 드라이런, `apply` 체크 시 저장) |
 | `ky_manana_backfill.yml`       | 없음 (수동 전용) | 없음 (수동 전용) | 150분    | `pnpm ky-manana` (기본 미리보기, `apply` 체크 시 저장)   |
 | `ky_audit.yml`                 | 없음 (수동 전용) | 없음 (수동 전용) | 355분    | `pnpm ky-audit` (기본 미리보기, 캐시로 이어 하기)        |

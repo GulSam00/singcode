@@ -1,0 +1,57 @@
+name: Song Covers Daily (Deezer)
+
+# TJ 표지가 없는 곡에 Deezer 표지를 매일 1,000곡씩 찾아 저장한다. 이슈: docs/issues/20261227-2150-song-album-images.md
+# 2027-01-01 사용자 결정: 남은 약 3만 2천 곡을 한 번에 몰아서 돌리지 않고 매일 나눠 돈다(약 한 달에 한 바퀴).
+# Deezer 표지 저장은 Deezer API 약관(III-4·III-1)에 걸린다는 점을 안내한 뒤 사용자가 정했다.
+# 못 찾은 곡은 song_cover_searches에 남아 60일 뒤에만 다시 찾으므로, 한 바퀴가 끝나면 실행이 금방 끝난다.
+on:
+  schedule:
+    # 매일 KST 02:53 (UTC 17:53). 신곡 크롤링(23:17)이 TJ 표지를 먼저 붙인 뒤에 돈다. 정각은 피한다.
+    - cron: "53 17 * * *"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "찾아 볼 곡 수 (곡당 약 1~3초)"
+        required: false
+        default: "1000"
+
+permissions:
+  contents: read
+
+# 수동 표지 워크플로(song_images.yml)와 같은 그룹이라 둘이 겹쳐 같은 곡을 두 번 받지 않는다.
+concurrency:
+  group: song-images-storage
+  cancel-in-progress: false
+
+jobs:
+  song-covers:
+    runs-on: ubuntu-latest
+    # 1,000곡 ≈ 20~40분. 스크립트가 45분이 지나면 남은 곡을 건너뛰고 정상 종료한다.
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup crawling
+        uses: ./.github/actions/setup-crawling
+        with:
+          supabase-url: ${{ secrets.SUPABASE_URL }}
+          supabase-key: ${{ secrets.SUPABASE_KEY }}
+
+      - name: Save Deezer covers
+        working-directory: packages/crawling
+        env:
+          SONG_IMAGE_APPLY: "true"
+          SONG_IMAGE_COVER_CHAIN: deezer
+          SONG_IMAGE_COVER_LIMIT: ${{ inputs.limit || '1000' }}
+          SONG_IMAGE_COVER_MAX_MINUTES: "45"
+        run: pnpm run song-images-covers
+
+      - name: Write summary
+        if: always()
+        working-directory: packages/crawling
+        run: |
+          f=src/assets/externalCoverLog.txt
+          if [ -f "$f" ]; then
+            { echo '```'; head -n 80 "$f"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
