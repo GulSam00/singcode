@@ -70,11 +70,12 @@ function ArtistPhoto({ name, imageUrl, className, fallbackClassName }: ArtistPho
 
 /**
  * 별·포인트 칸의 폭. 1위 카드와 아래 순위 줄이 같은 폭을 써야 숫자가 세로로 한 줄에 선다.
- * 포인트는 네 자리(9999P)까지 폭이 흔들리지 않게 잡는다.
+ * 칸을 내용에 맞게 좁게 잡아 별과 포인트가 붙어 보이게 한다. 포인트는 두 자리 기준이고,
+ * 더 길어지면 min-w라 칸이 늘어난다(그때는 그 줄만 살짝 어긋난다).
  */
 const STAT_ICON_SIZE = 15;
-const WINS_COLUMN = 'w-10';
-const POINTS_COLUMN = 'w-[4.25rem]';
+const WINS_COLUMN = 'w-8';
+const POINTS_COLUMN = 'min-w-11';
 
 /**
  * 줄 안쪽 좌우 여백. 1위 카드는 1px 테두리 안에 p-3이 들어가 내용이 13px 안쪽에서 시작한다.
@@ -90,7 +91,7 @@ interface StatProps {
 /** "★ 2  P 70" — 별과 포인트를 숫자 하나씩으로 적는다. 개수만큼 별을 늘어놓지 않는다. */
 function Stat({ wins, totalVotes }: StatProps) {
   return (
-    <span className="flex shrink-0 items-center text-sm font-black tabular-nums">
+    <span className="flex shrink-0 items-center gap-1.5 text-sm font-black tabular-nums">
       <span className={cn('flex items-center gap-1', WINS_COLUMN)} aria-label={`우승 ${wins}회`}>
         <FacetedStar size={STAT_ICON_SIZE + 4} />
         <span>{wins}</span>
@@ -130,7 +131,8 @@ function NameBlock({ item, isLarge = false }: NameBlockProps) {
 /** 1위 — 사진과 함께 크게. 순위 숫자 대신 금빛 카드와 사진 크기로 1위임을 드러낸다. */
 function ChampionCard({ item }: { item: HallOfFameItem }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-400/20 to-amber-400/0 p-3">
+    // 이름·별·포인트는 사진 아래쪽 선에 맞춘다(가운데 정렬보다 포스터처럼 읽힌다).
+    <div className="flex items-end gap-3 rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-400/20 to-amber-400/0 p-3">
       <ArtistPhoto
         name={item.artist}
         imageUrl={item.imageUrl}
@@ -138,7 +140,9 @@ function ChampionCard({ item }: { item: HallOfFameItem }) {
         fallbackClassName="text-5xl"
       />
       <NameBlock item={item} isLarge />
-      <Stat wins={item.wins} totalVotes={item.totalVotes} />
+      <span className="pb-1">
+        <Stat wins={item.wins} totalVotes={item.totalVotes} />
+      </span>
     </div>
   );
 }
