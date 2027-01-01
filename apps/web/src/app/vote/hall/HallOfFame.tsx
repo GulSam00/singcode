@@ -64,51 +64,77 @@ function ArtistPhoto({ name, imageUrl, className, fallbackClassName }: ArtistPho
   );
 }
 
+/**
+ * 별·포인트 칸의 폭. 1위 카드와 2~10위 줄이 같은 폭을 써야 숫자가 세로로 한 줄에 선다.
+ * 포인트는 네 자리(9999P)까지 폭이 흔들리지 않게 잡는다.
+ */
+const STAT_ICON_SIZE = 15;
+const WINS_COLUMN = 'w-10';
+const POINTS_COLUMN = 'w-[4.25rem]';
+
+/**
+ * 줄 안쪽 좌우 여백. 1위 카드는 1px 테두리 안에 p-3이 들어가 내용이 13px 안쪽에서 시작한다.
+ * 목록 줄도 같은 13px을 써야 1위의 별·포인트가 아래 줄과 같은 세로선에 맞는다.
+ */
+const ROW_PADDING_X = 'px-[13px]';
+
 interface StatProps {
   wins: number;
   totalVotes: number;
-  /** 아이콘 크기(px). 글자 크기는 아이콘을 따라간다. */
-  size: number;
 }
 
 /** "★ 2  P 70" — 별과 포인트를 숫자 하나씩으로 적는다. 개수만큼 별을 늘어놓지 않는다. */
-function Stat({ wins, totalVotes, size }: StatProps) {
-  const textStyle = { fontSize: Math.round(size * 0.9) };
+function Stat({ wins, totalVotes }: StatProps) {
   return (
-    <span className="flex shrink-0 items-center gap-3 font-black tabular-nums">
-      <span className="flex items-center gap-1" aria-label={`우승 ${wins}회`}>
-        <FacetedStar size={size + 4} />
-        <span style={textStyle}>{wins}</span>
+    <span className="flex shrink-0 items-center text-sm font-black tabular-nums">
+      <span className={cn('flex items-center gap-1', WINS_COLUMN)} aria-label={`우승 ${wins}회`}>
+        <FacetedStar size={STAT_ICON_SIZE + 4} />
+        <span>{wins}</span>
       </span>
-      <span className="flex items-center gap-1" aria-label={`누적 ${totalVotes}포인트`}>
-        <PointIcon size={size} />
-        <span style={textStyle}>{totalVotes}</span>
+      <span
+        className={cn('flex items-center justify-end gap-1', POINTS_COLUMN)}
+        aria-label={`누적 ${totalVotes}포인트`}
+      >
+        <PointIcon size={STAT_ICON_SIZE} />
+        <span>{totalVotes}</span>
       </span>
     </span>
   );
 }
 
-/** 1위 — 사진과 함께 크게 */
+interface NameBlockProps {
+  item: HallOfFameItem;
+  /** 1위 카드는 이름을 한 단계 크게 쓴다. */
+  isLarge?: boolean;
+}
+
+/**
+ * 한국어 표기 + 원어. 일본 가수처럼 한국어 표기가 따로 있으면(예: 요루시카 / ヨルシカ)
+ * 둘째 줄에 원어를 적는다. 노래방 검색은 원어로 하는 경우가 많아 같이 보여야 찾기 쉽다.
+ */
+function NameBlock({ item, isLarge = false }: NameBlockProps) {
+  const name = toDisplayName(item);
+  const original = name !== item.artist ? item.artist : null;
+  return (
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className={cn('truncate', isLarge ? 'text-xl font-black' : 'font-bold')}>{name}</span>
+      {original && <span className="text-muted-foreground truncate text-xs">{original}</span>}
+    </span>
+  );
+}
+
+/** 1위 — 사진과 함께 크게. 순위 숫자 대신 금빛 카드와 사진 크기로 1위임을 드러낸다. */
 function ChampionCard({ item }: { item: HallOfFameItem }) {
   return (
-    <div className="flex items-center gap-4 rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-400/20 to-amber-400/0 p-3">
+    <div className="flex items-center gap-3 rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-400/20 to-amber-400/0 p-3">
       <ArtistPhoto
         name={item.artist}
         imageUrl={item.imageUrl}
         className="w-24 shrink-0 rounded-xl shadow-[0_0_0_3px_var(--color-amber-400),0_0_24px_rgb(251_191_36/0.35)]"
         fallbackClassName="text-5xl"
       />
-      <div className="flex min-w-0 flex-col">
-        <span className="text-4xl leading-none font-black text-amber-500 italic dark:text-amber-300">
-          1
-        </span>
-        <span className="mt-1 text-xl leading-tight font-black break-keep">
-          {toDisplayName(item)}
-        </span>
-        <span className="mt-2">
-          <Stat wins={item.wins} totalVotes={item.totalVotes} size={18} />
-        </span>
-      </div>
+      <NameBlock item={item} isLarge />
+      <Stat wins={item.wins} totalVotes={item.totalVotes} />
     </div>
   );
 }
@@ -116,7 +142,13 @@ function ChampionCard({ item }: { item: HallOfFameItem }) {
 /** 2~10위 한 줄. 비어 있는 자리는 "—"로 남겨 10위까지의 틀을 유지한다. */
 function RankRow({ rank, item }: { rank: number; item: HallOfFameItem | undefined }) {
   return (
-    <li className="flex items-center gap-3 border-b px-1 py-1 last:border-0">
+    // 원어 둘째 줄이 있는 줄과 없는 줄의 높이가 같아야 목록이 고르게 보인다.
+    <li
+      className={cn(
+        'flex min-h-13 items-center gap-3 border-b py-1.5 last:border-0',
+        ROW_PADDING_X,
+      )}
+    >
       <span
         className={cn(
           'w-6 shrink-0 text-center text-lg font-black italic',
@@ -127,8 +159,8 @@ function RankRow({ rank, item }: { rank: number; item: HallOfFameItem | undefine
       </span>
       {item ? (
         <>
-          <span className="min-w-0 flex-1 truncate font-bold">{toDisplayName(item)}</span>
-          <Stat wins={item.wins} totalVotes={item.totalVotes} size={15} />
+          <NameBlock item={item} />
+          <Stat wins={item.wins} totalVotes={item.totalVotes} />
         </>
       ) : (
         <span className="text-muted-foreground/40 flex-1">—</span>
