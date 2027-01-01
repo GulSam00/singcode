@@ -16,11 +16,16 @@ import PointIcon from '../PointIcon';
 
 import { getWinnerYears, toDisplayName } from './hallOfFame';
 
-/** 2·3위 순위 숫자 색. 1위는 큰 카드가 따로 있어 여기 없다. */
-const RANK_TONE: Record<number, string> = {
-  2: 'text-slate-400 dark:text-slate-200',
-  3: 'text-orange-700 dark:text-orange-300',
+/**
+ * 순위 숫자 윤곽선 색. 속이 빈 숫자라 테두리 색만으로 2위 은·3위 동을 나눈다.
+ * 1위는 큰 카드가 따로 있어 여기 없다.
+ */
+const RANK_STROKE: Record<number, string> = {
+  2: '[-webkit-text-stroke-color:var(--color-slate-400)] dark:[-webkit-text-stroke-color:var(--color-slate-200)]',
+  3: '[-webkit-text-stroke-color:var(--color-orange-600)] dark:[-webkit-text-stroke-color:var(--color-orange-300)]',
 };
+const DEFAULT_RANK_STROKE =
+  '[-webkit-text-stroke-color:var(--color-zinc-400)] dark:[-webkit-text-stroke-color:var(--color-zinc-600)]';
 
 interface ArtistPhotoProps {
   name: string;
@@ -65,7 +70,7 @@ function ArtistPhoto({ name, imageUrl, className, fallbackClassName }: ArtistPho
 }
 
 /**
- * 별·포인트 칸의 폭. 1위 카드와 2~10위 줄이 같은 폭을 써야 숫자가 세로로 한 줄에 선다.
+ * 별·포인트 칸의 폭. 1위 카드와 아래 순위 줄이 같은 폭을 써야 숫자가 세로로 한 줄에 선다.
  * 포인트는 네 자리(9999P)까지 폭이 흔들리지 않게 잡는다.
  */
 const STAT_ICON_SIZE = 15;
@@ -139,7 +144,7 @@ function ChampionCard({ item }: { item: HallOfFameItem }) {
   );
 }
 
-/** 2~10위 한 줄. 비어 있는 자리는 "—"로 남겨 10위까지의 틀을 유지한다. */
+/** 2위부터 한 줄. 비어 있는 자리는 "—"로 남겨 마지막 순위까지의 틀을 유지한다. */
 function RankRow({ rank, item }: { rank: number; item: HallOfFameItem | undefined }) {
   return (
     // 원어 둘째 줄이 있는 줄과 없는 줄의 높이가 같아야 목록이 고르게 보인다.
@@ -149,10 +154,12 @@ function RankRow({ rank, item }: { rank: number; item: HallOfFameItem | undefine
         ROW_PADDING_X,
       )}
     >
+      {/* 속이 빈 큰 숫자: 크기로 순위가 먼저 읽히되, 채운 글자보다 가벼워 이름을 누르지 않는다. */}
       <span
         className={cn(
-          'w-6 shrink-0 text-center text-lg font-black italic',
-          item ? (RANK_TONE[rank] ?? 'text-muted-foreground') : 'text-muted-foreground/40',
+          'w-8 shrink-0 text-center text-3xl leading-none font-black text-transparent italic [-webkit-text-stroke-width:1.4px]',
+          RANK_STROKE[rank] ?? DEFAULT_RANK_STROKE,
+          !item && 'opacity-40',
         )}
       >
         {rank}
