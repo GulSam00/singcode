@@ -278,7 +278,6 @@ export default function HallOfFame() {
           </Link>
         </Button>
         <h1 className="text-2xl font-bold">명예의 전당</h1>
-        <span className="text-muted-foreground text-sm">우승 TOP {HALL_OF_FAME_SIZE}</span>
       </div>
 
       {isPending ? (
