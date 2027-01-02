@@ -1,4 +1,5 @@
 import { artistAlias } from "./artistAlias";
+import { stripInvisibleChars } from "./invisibleChars";
 
 // 쉼표, &(반각/전각), ×, ・, feat, with가 하나라도 들어있으면 다른 조건과 무관하게
 // 이 곡의 artist 값 자체를 무효 처리한다(백필 대상에서 제외) — 애매하게 앞부분만
@@ -41,9 +42,12 @@ export function isInvalidArtist(raw: string): boolean {
  *
  * 자른 결과가 빈 문자열이 되면(예: "(여자)아이들"처럼 이름 자체가 괄호로 시작하는
  * 경우) 잘라내지 않고 원문을 그대로 돌려준다.
+ *
+ * 보이지 않는 문자(U+200B 등)를 먼저 지운다. trim()은 이 문자를 지우지 않아서
+ * "\u200BYOASOBI"가 "YOASOBI"와 다른 아티스트로 따로 올라가 투표가 둘로 갈라졌다.
  */
 export function extractPrimaryArtist(raw: string): string {
-  const s = raw.trim();
+  const s = stripInvisibleChars(raw).trim();
 
   const firstParenIdx = s.indexOf("(");
   if (firstParenIdx === -1 || firstParenIdx === 0) return s;
