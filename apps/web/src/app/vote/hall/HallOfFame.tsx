@@ -88,7 +88,7 @@ interface StatProps {
   totalVotes: number;
 }
 
-/** "★ 2  P 70" — 별과 포인트를 숫자 하나씩으로 적는다. 개수만큼 별을 늘어놓지 않는다. */
+/** "★ 2  70 P" — 별과 포인트를 숫자 하나씩으로 적는다. 개수만큼 별을 늘어놓지 않는다. */
 function Stat({ wins, totalVotes }: StatProps) {
   return (
     <span className="flex shrink-0 items-center gap-1.5 text-sm font-black tabular-nums">
@@ -100,8 +100,9 @@ function Stat({ wins, totalVotes }: StatProps) {
         className={cn('flex items-center justify-end gap-1', POINTS_COLUMN)}
         aria-label={`누적 ${totalVotes}포인트`}
       >
-        <PointIcon size={STAT_ICON_SIZE} />
         <span>{totalVotes}</span>
+        {/* 숫자 잉크가 줄 상자 가운데보다 위에 있어 PointAmount와 같은 만큼 올린다. */}
+        <PointIcon size={STAT_ICON_SIZE} className="-translate-y-[0.07em]" />
       </span>
     </span>
   );

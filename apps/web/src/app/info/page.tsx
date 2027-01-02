@@ -57,11 +57,11 @@ export default function LibraryPage() {
         <h1 className="text-2xl font-bold">내 정보</h1>
 
         <div className="flex items-center gap-1.5 text-2xl font-bold">
-          <PointIcon size={24} />
-
           <GradientText className="text-2xl" colors={['#FFD700', '#FFA000', '#E65100']}>
             <CountUp to={point} duration={0.2} />
           </GradientText>
+          {/* GradientText 줄 상자 기준으로는 숫자 잉크가 약 1px 위에 있어 그만큼 올린다(실측). */}
+          <PointIcon size={24} className="-translate-y-px" />
           <span className="sr-only">포인트</span>
 
           {/* 화면 오른쪽 끝이라 말풍선을 오른쪽에 맞춰야 잘리지 않는다. */}
