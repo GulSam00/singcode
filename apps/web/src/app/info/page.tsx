@@ -78,7 +78,7 @@ export default function LibraryPage() {
               하루 한 번 {CHECK_IN_REWARD}P가 자동으로 쌓여요.
             </p>
             <p>
-              <strong className="text-foreground">수정 요청</strong> · 곡 정보 수정 요청이 승인되면
+              <strong className="text-foreground">수정 요청</strong> · 곡 정보 수정 요청이 승인되면{' '}
               {REPORT_REWARD}P를 드려요.
             </p>
             <p className="border-t pt-1.5">
