@@ -1,5 +1,6 @@
 'use client';
 
+import PointAmount from '@/components/PointAmount';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ArtistWin } from '@/types/artistVote';
 
@@ -39,7 +40,7 @@ export default function WinDetailDialog({ artist, wins, selected, onClose }: Win
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">그달 득표</span>
-                <span className="font-bold tabular-nums">{selected.totalVotes}P</span>
+                <PointAmount value={selected.totalVotes} className="font-bold" />
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">통산</span>

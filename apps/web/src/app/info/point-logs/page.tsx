@@ -3,6 +3,7 @@
 import { ArrowLeft } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
+import PointAmount from '@/components/PointAmount';
 import StaticLoading from '@/components/StaticLoading';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -16,8 +17,6 @@ function PointLogItem({ log }: { log: PointLog }) {
   const amountClassName = isGain
     ? 'text-emerald-600 dark:text-emerald-400'
     : 'text-red-600 dark:text-red-400';
-  const amountLabel =
-    log.amount > 0 ? `+${log.amount.toLocaleString()}` : log.amount.toLocaleString();
 
   return (
     <li className="flex items-start justify-between px-2 py-3">
@@ -28,9 +27,9 @@ function PointLogItem({ log }: { log: PointLog }) {
         </span>
       </div>
       <div className="flex min-w-16 flex-col items-end gap-0.5">
-        <span className={`text-sm font-bold ${amountClassName}`}>{amountLabel}P</span>
-        <span className="text-muted-foreground text-xs">
-          잔액 {log.balance_after.toLocaleString()}P
+        <PointAmount value={log.amount} signed className={`text-sm font-bold ${amountClassName}`} />
+        <span className="text-muted-foreground flex items-center gap-1 text-xs">
+          잔액 <PointAmount value={log.balance_after} iconSize={12} />
         </span>
       </div>
     </li>

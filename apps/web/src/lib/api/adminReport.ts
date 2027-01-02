@@ -1,5 +1,10 @@
 import { ApiResponse } from '@/types/apiRoute';
-import { AdminReport, AdminReportAction, AdminReportStatusFilter } from '@/types/report';
+import {
+  AdminReport,
+  AdminReportAction,
+  AdminReportStatusFilter,
+  ReviewReportResult,
+} from '@/types/report';
 
 import { instance } from './client';
 
@@ -11,8 +16,11 @@ export async function getAdminReports(status: AdminReportStatusFilter) {
 }
 
 export async function patchAdminReport(reportId: string, action: AdminReportAction) {
-  const response = await instance.patch<ApiResponse<void>>(`/admin/reports/${reportId}`, {
-    action,
-  });
+  const response = await instance.patch<ApiResponse<ReviewReportResult>>(
+    `/admin/reports/${reportId}`,
+    {
+      action,
+    },
+  );
   return response.data;
 }

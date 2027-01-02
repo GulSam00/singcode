@@ -72,3 +72,9 @@ export const ADMIN_REPORT_STATUS_FILTER_LABEL: Record<AdminReportStatusFilter, s
 };
 
 export type AdminReportAction = 'approve' | 'reject';
+
+/** PATCH /api/admin/reports/[id] 응답. awarded는 요청자에게 준 포인트(거부면 0). */
+export interface ReviewReportResult {
+  status: Extract<ReportStatus, 'applied' | 'rejected'>;
+  awarded: number;
+}

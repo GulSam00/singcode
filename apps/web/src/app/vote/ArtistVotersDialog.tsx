@@ -1,5 +1,6 @@
 'use client';
 
+import PointAmount from '@/components/PointAmount';
 import StaticLoading from '@/components/StaticLoading';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -43,7 +44,10 @@ export default function ArtistVotersDialog({
                   className="flex items-center justify-between border-b px-2 py-2 last:border-0"
                 >
                   <span>{voter.nickname}</span>
-                  <span className="text-muted-foreground text-sm font-medium">{voter.amount}P</span>
+                  <PointAmount
+                    value={voter.amount}
+                    className="text-muted-foreground text-sm font-medium"
+                  />
                 </div>
               ))}
             </div>
