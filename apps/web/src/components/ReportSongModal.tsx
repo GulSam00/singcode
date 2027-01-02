@@ -10,6 +10,7 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/co
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { REPORT_REWARD } from '@/constants/point';
 import { useReportSongMutation } from '@/queries/reportSongQuery';
 import {
   REPORT_CATEGORIES,
@@ -118,6 +119,8 @@ export default function ReportSongModal({
         <DialogDescription className="sr-only">
           {getDisplay(title_ko, title)} - {getDisplay(artist_ko, artist)} 곡에 대한 수정 요청
         </DialogDescription>
+        {/* 보상은 승인 시 DB 함수가 자동으로 준다(review_song_report). 제출 전에 알 수 있게 적어 둔다. */}
+        <p className="text-muted-foreground text-sm">요청이 승인되면 {REPORT_REWARD}P를 드려요.</p>
       </DialogHeader>
 
       <div className="flex flex-col gap-4">

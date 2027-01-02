@@ -187,6 +187,16 @@ chore : 버전 2.3.0 (#61)
 Vercel의 `SUPABASE_SERVICE_ROLE_KEY`가 모두 없어졌다. **확정 로직을 웹으로 되돌리지 말 것** —
 공개 엔드포인트가 다시 생긴다.
 
+### 수정 요청 승인 보상 (30P 자동 지급)
+
+- 관리자 승인·거부는 DB 함수 `review_song_report`(`apps/web/song-report-review.sql`) 하나가 곡 수정·상태 변경·
+  요청자 30P 지급·이전 값(`song_reports.previous_value`) 기록을 한 트랜잭션으로 한다. 라우트에서 update를
+  따로 보내는 방식으로 되돌리지 말 것 — 중간 실패 시 곡만 바뀌고 포인트가 빠지거나 두 번 나간다.
+- RPC는 누구나 PostgREST로 직접 부를 수 있어 관리자 확인을 DB(`app_admins` 표)에서도 한다. 웹의
+  `ADMIN_USER_ID`와 같은 id가 `app_admins`에 있어야 한다.
+- **배포 전 사용자 작업**: SQL 파일 실행 + 섹션 1-2의 `app_admins` insert. 안 하면 승인/거부가 실패한다.
+- 보상액은 SQL `c_reward`와 웹 `REPORT_REWARD`(`src/constants/point.ts`) 두 곳이다. 함께 바꾼다.
+
 ### 태그·추천(thumb) 기능 제거 (완료 — 참고용)
 
 **태그** — 검색 언어 태그 필터가 오작동해 관련 코드를 전부 걷어냈다. 1차로 프론트(`LanguageTagFilter.tsx` 등)와 `api/search`의 `song_tags` 조인, `artists.language_tag_id` 참조를 제거하고 배치 스크립트는 주석처리만 해뒀다가, 2차로 주석 잔재까지 삭제했다: `taggingSongs.ts`와 전용 유틸(`getSongTag.ts`, `getSongFullTag.ts`), DB 헬퍼(`postSongTagsDB`, `deleteSongTagsBySongIdsDB`, `getSongTagSongIdsDB`), `tag-songs` 스크립트, `tagging_song.yml` 워크플로.

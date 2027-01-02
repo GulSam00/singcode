@@ -8,7 +8,7 @@ import PointIcon from '@/components/PointIcon';
 import CountUp from '@/components/reactBits/CountUp';
 import GradientText from '@/components/reactBits/GradientText';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { CHECK_IN_REWARD, PROMOTION_COST_PER_DAY } from '@/constants/point';
+import { CHECK_IN_REWARD, PROMOTION_COST_PER_DAY, REPORT_REWARD } from '@/constants/point';
 import { useUserQuery } from '@/queries/userQuery';
 
 const menuItems = [
@@ -76,7 +76,7 @@ export default function LibraryPage() {
             </p>
             <p>
               <strong className="text-foreground">수정 요청</strong> · 곡 정보 수정 요청이 승인되면
-              보상 포인트를 드려요.
+              {REPORT_REWARD}P를 드려요.
             </p>
             <p className="border-t pt-1.5">
               모은 포인트는 이달의 아티스트 투표와 곡 홍보(하루 {PROMOTION_COST_PER_DAY}P)에 쓸 수
