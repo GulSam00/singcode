@@ -1,10 +1,11 @@
 'use client';
 
-import { Lock, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronDown, ChevronUp, Lock, TriangleAlert } from 'lucide-react';
+import { useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { useArtistVoteLiveQuery } from '@/queries/artistVoteQuery';
+import useVoteLivePrefStore from '@/stores/useVoteLivePrefStore';
 import { ArtistVoteLive, ArtistVoteLiveItem } from '@/types/artistVote';
 import { cn } from '@/utils/cn';
 import { formatVoteShare } from '@/utils/formatVoteShare';
@@ -20,10 +21,20 @@ const TILE_ASPECT = 16 / 10;
 const MIN_TILE_SHARE = 0.1;
 
 /** 순위별 강조색. 배지 바탕과 큰 % 글자에 같이 쓴다. */
-const RANK_TONE: Record<number, { badge: string; text: string }> = {
-  1: { badge: 'bg-amber-300 text-amber-950', text: 'text-amber-300' },
-  2: { badge: 'bg-pink-400 text-pink-950', text: 'text-pink-300' },
-  3: { badge: 'bg-cyan-300 text-cyan-950', text: 'text-cyan-300' },
+const RANK_TONE: Record<number, { badge: string; text: string; bar: string }> = {
+  1: { badge: 'bg-amber-300 text-amber-950', text: 'text-amber-300', bar: 'bg-amber-300' },
+  2: { badge: 'bg-pink-400 text-pink-950', text: 'text-pink-300', bar: 'bg-pink-400' },
+  3: { badge: 'bg-cyan-300 text-cyan-950', text: 'text-cyan-300', bar: 'bg-cyan-300' },
+};
+
+/**
+ * 라이트 모드 카드(흰 바탕)에서는 밝은 300 계열 글자가 읽히지 않는다. 접힌 순위표의 %는 카드 위에
+ * 바로 놓이므로 라이트용 진한 색을 따로 둔다(사진 타일은 어두운 그라데이션 위라 기존 색 그대로).
+ */
+const RANK_TEXT_ON_CARD: Record<number, string> = {
+  1: 'text-amber-600 dark:text-amber-300',
+  2: 'text-pink-600 dark:text-pink-300',
+  3: 'text-cyan-700 dark:text-cyan-300',
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -166,6 +177,60 @@ function RestTile({ votes, total, width, height }: RestTileProps) {
   );
 }
 
+interface LiveRankListProps {
+  items: ArtistVoteLiveItem[];
+  total: number;
+  isFrozen: boolean;
+}
+
+/**
+ * 접힌 상태: 사진 없이 순위·이름·%와 얇은 비율 막대만. 이름이 길어도 자르지 않고 줄을 바꾼다.
+ * 막대 폭은 전체 표 대비 실제 비율이다(타일과 달리 최소 폭 보정이 필요 없다 — 막대가 얇아도 숫자가 옆에 있다).
+ */
+function LiveRankList({ items, total, isFrozen }: LiveRankListProps) {
+  return (
+    <ol className={cn('flex flex-col gap-2.5', isFrozen && 'opacity-75')}>
+      {items.map(item => {
+        const tone = RANK_TONE[item.rank] ?? RANK_TONE[3];
+        const name = item.artistKo && item.artistKo !== item.artist ? item.artistKo : item.artist;
+        const share = total > 0 ? (item.totalVotes / total) * 100 : 0;
+        return (
+          <li key={item.artist} className="flex flex-col gap-1.5">
+            <span className="flex items-center gap-2.5 text-sm">
+              <span
+                className={cn(
+                  'shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-black',
+                  tone.badge,
+                )}
+              >
+                {item.rank}위
+              </span>
+              <span className="min-w-0 flex-1 font-extrabold break-keep">{name}</span>
+              <span
+                className={cn(
+                  'shrink-0 font-black tabular-nums',
+                  RANK_TEXT_ON_CARD[item.rank] ?? RANK_TEXT_ON_CARD[3],
+                )}
+              >
+                {formatVoteShare(item.totalVotes, total)}
+              </span>
+            </span>
+            <span aria-hidden className="bg-muted h-[3px] w-full overflow-hidden rounded-full">
+              <span
+                className={cn(
+                  'block h-full rounded-full transition-[width] duration-700 ease-out',
+                  tone.bar,
+                )}
+                style={{ width: `${share}%` }}
+              />
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 interface ArtistVoteLiveTilesProps {
   className?: string;
 }
@@ -178,6 +243,8 @@ interface ArtistVoteLiveTilesProps {
  */
 export default function ArtistVoteLiveTiles({ className }: ArtistVoteLiveTilesProps) {
   const { data: live, isPending, isError, refetch } = useArtistVoteLiveQuery();
+  const { isCollapsed, toggleCollapsed } = useVoteLivePrefStore();
+  const bodyId = useId();
 
   if (isPending) {
     return (
@@ -209,6 +276,15 @@ export default function ArtistVoteLiveTiles({ className }: ArtistVoteLiveTilesPr
 
   const tiles = buildTiles(live);
 
+  // 펼친 타일 아래·표가 없을 때 함께 쓰는 안내. 접힌 순위표에서는 손잡이만 남기려고 뺀다.
+  const footer = (
+    <p className="text-muted-foreground text-xs leading-relaxed">
+      {live.isFrozen
+        ? '마지막 7일동안의 투표 현황은 비공개됩니다.'
+        : `${toMonthStartLabel(live.month)}부터 ${toLastOpenDayLabel(live.cutoffAt)}까지의 실시간 투표 결과를 표시합니다.`}
+    </p>
+  );
+
   return (
     <section
       aria-label="이번 달 투표 현황"
@@ -232,57 +308,86 @@ export default function ArtistVoteLiveTiles({ className }: ArtistVoteLiveTilesPr
 
       {tiles.length === 0 ? (
         // 빈 타일 상자를 통째로 비워 두면 아래 투표 목록만 밀려 내려간다. 안내 한 줄 높이로 줄인다.
-        <div className="bg-muted text-muted-foreground flex h-20 w-full items-center justify-center rounded-xl text-sm">
-          아직 이번 달 표가 없어요. 첫 표를 던져 보세요!
-        </div>
+        // 접을 내용이 없으니 손잡이도 두지 않는다.
+        <>
+          <div className="bg-muted text-muted-foreground flex h-20 w-full items-center justify-center rounded-xl text-sm">
+            아직 이번 달 표가 없어요. 첫 표를 던져 보세요!
+          </div>
+          {footer}
+        </>
       ) : (
-        <div
-          className={cn(
-            'relative w-full overflow-hidden rounded-xl',
-            // 멈춘 현황은 색을 빼 "지금"이 아님을 먼저 눈으로 알린다.
-            live.isFrozen && 'grayscale-[0.7]',
-          )}
-          style={{ aspectRatio: TILE_ASPECT }}
-        >
-          {tiles.map(rect => (
-            <div
-              key={rect.data.key}
-              // 순위가 바뀌어 칸이 움직일 때 미끄러지듯 자리를 바꾼다.
-              className="absolute p-px transition-[left,top,width,height] duration-700 ease-out"
-              style={{
-                left: `${rect.x * 100}%`,
-                top: `${rect.y * 100}%`,
-                width: `${rect.width * 100}%`,
-                height: `${rect.height * 100}%`,
-              }}
-            >
-              <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[3px]">
-                {rect.data.kind === 'artist' ? (
-                  <ArtistTile
-                    item={rect.data.item}
-                    total={live.totalVotes}
-                    width={rect.width}
-                    height={rect.height}
-                  />
-                ) : (
-                  <RestTile
-                    votes={rect.data.votes}
-                    total={live.totalVotes}
-                    width={rect.width}
-                    height={rect.height}
-                  />
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+        <>
+          <div id={bodyId} className="flex flex-col gap-2">
+            {isCollapsed ? (
+              <LiveRankList items={live.items} total={live.totalVotes} isFrozen={live.isFrozen} />
+            ) : (
+              <>
+                <div
+                  className={cn(
+                    'relative w-full overflow-hidden rounded-xl',
+                    // 멈춘 현황은 색을 빼 "지금"이 아님을 먼저 눈으로 알린다.
+                    live.isFrozen && 'grayscale-[0.7]',
+                  )}
+                  style={{ aspectRatio: TILE_ASPECT }}
+                >
+                  {tiles.map(rect => (
+                    <div
+                      key={rect.data.key}
+                      // 순위가 바뀌어 칸이 움직일 때 미끄러지듯 자리를 바꾼다.
+                      className="absolute p-px transition-[left,top,width,height] duration-700 ease-out"
+                      style={{
+                        left: `${rect.x * 100}%`,
+                        top: `${rect.y * 100}%`,
+                        width: `${rect.width * 100}%`,
+                        height: `${rect.height * 100}%`,
+                      }}
+                    >
+                      <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[3px]">
+                        {rect.data.kind === 'artist' ? (
+                          <ArtistTile
+                            item={rect.data.item}
+                            total={live.totalVotes}
+                            width={rect.width}
+                            height={rect.height}
+                          />
+                        ) : (
+                          <RestTile
+                            votes={rect.data.votes}
+                            total={live.totalVotes}
+                            width={rect.width}
+                            height={rect.height}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
 
-      <p className="text-muted-foreground text-xs leading-relaxed">
-        {live.isFrozen
-          ? '마지막 7일동안의 투표 현황은 비공개됩니다.'
-          : `${toMonthStartLabel(live.month)}부터 ${toLastOpenDayLabel(live.cutoffAt)}까지의 실시간 투표 결과를 표시합니다.`}
-      </p>
+                {footer}
+              </>
+            )}
+          </div>
+
+          {/* 접기 손잡이. 접으면 사진 타일 대신 글자 순위표만 남아 아래 투표 목록이 위로 올라온다. */}
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-expanded={!isCollapsed}
+            aria-controls={bodyId}
+            className="text-muted-foreground hover:text-foreground flex items-center justify-center gap-1 border-t pt-2 text-xs font-bold transition-colors"
+          >
+            {isCollapsed ? (
+              <>
+                자세히 보기 <ChevronDown className="size-3.5" />
+              </>
+            ) : (
+              <>
+                접기 <ChevronUp className="size-3.5" />
+              </>
+            )}
+          </button>
+        </>
+      )}
     </section>
   );
 }
