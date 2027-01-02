@@ -375,3 +375,39 @@ export async function getLiveTopArtistNamesDB(topN: number): Promise<string[]> {
 
   return (data?.items ?? []).slice(0, topN).map(item => item.artist);
 }
+
+export interface ArtistOfMonthRow {
+  artist: string;
+  artistKo: string | null;
+  imageUrl: string | null;
+}
+
+/**
+ * 확정된 그달 1위(monthly_artist_rankings rank 1)와 표시용 정보. 인스타 이달의 아티스트 게시물이 쓴다.
+ * 확정 전이거나 그달 투표가 없으면 null이다.
+ */
+export async function getArtistOfMonthDB(month: string): Promise<ArtistOfMonthRow | null> {
+  const supabase = getClient();
+
+  const { data: winner, error } = await supabase
+    .from('monthly_artist_rankings')
+    .select('artist')
+    .eq('vote_month', month)
+    .eq('rank', 1)
+    .maybeSingle<{ artist: string }>();
+  if (error) throw error;
+  if (!winner) return null;
+
+  const { data: artist, error: artistError } = await supabase
+    .from('artists')
+    .select('name_ko, image_url')
+    .eq('name', winner.artist)
+    .maybeSingle<{ name_ko: string | null; image_url: string | null }>();
+  if (artistError) throw artistError;
+
+  return {
+    artist: winner.artist,
+    artistKo: artist?.name_ko ?? null,
+    imageUrl: artist?.image_url ?? null,
+  };
+}

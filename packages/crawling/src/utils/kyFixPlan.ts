@@ -11,6 +11,7 @@
  * 새 번호의 주인이 이번 계획에서 번호를 비울 곡이면 풀리는 것으로 보고, 주인이 그대로 남으면(keep) 이 곡도 keep이다.
  * 한 곡이 keep으로 바뀌면 그 곡의 옛 번호가 안 비워지므로, 그 번호를 받으려던 곡도 다시 keep이 된다 — 바뀌는 게 없을 때까지 반복한다.
  */
+import { compareTitles } from './songMatchPrecheck';
 
 export type KyFixFinding =
   | { kind: 'replace'; newNo: string }
@@ -237,6 +238,18 @@ export const pickAuditMismatches = (rows: readonly (readonly string[])[]): KyAud
       return [{ songId, title: title ?? '', artist: artist ?? '', oldNo, kyLabel: kyLabel ?? '' }];
     }),
   );
+
+/**
+ * 틀림 의심인데 금영 쪽 제목이 TJ 제목과 같은(equal/alt) 곡인가.
+ * 점검은 manana 값으로 판정해, 가수 이름이 잘리면("염따" → "염") 같은 곡도 틀림으로 나온다(2027-01-01 점검: 835곡 중 약 350곡).
+ * plan에서 이 곡들을 빼면(KY_FIX_SKIP_SAME_TITLE) 진짜 틀린 곡에 시간을 쓴다. 같은 제목의 다른 가수 곡은 놓칠 수 있다.
+ */
+export const isSameTitleMismatch = (m: Pick<KyAuditMismatch, 'title' | 'kyLabel'>): boolean => {
+  const kyTitle = m.kyLabel.split(' / ')[0]?.trim() ?? '';
+  if (!kyTitle) return false;
+  const relation = compareTitles(m.title, kyTitle);
+  return relation === 'equal' || relation === 'alt';
+};
 
 export const FIX_PLAN_HEADER = [
   '곡 id',

@@ -5,11 +5,13 @@ import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { DateRange } from 'react-day-picker';
 
+import { PROMOTION_COST_PER_DAY } from '@/constants/point';
 import { usePostSongPromotionMutation } from '@/queries/songPromotionQuery';
 import { useUserQuery } from '@/queries/userQuery';
 import { getTomorrowKSTDate } from '@/utils/kst';
 import { splitDisplay } from '@/utils/songDisplay';
 
+import PointAmount from './PointAmount';
 import { Button } from './ui/button';
 import { Calendar } from './ui/calendar';
 import { DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -44,7 +46,7 @@ export default function SongPromotionModal({
 
   const days = range?.from ? differenceInCalendarDays(range.to ?? range.from, range.from) + 1 : 0;
 
-  const cost = days * 15;
+  const cost = days * PROMOTION_COST_PER_DAY;
   const canAfford = point >= cost;
   const canSubmit = days > 0 && content.trim().length > 0 && canAfford;
 
@@ -105,11 +107,11 @@ export default function SongPromotionModal({
         <div className="bg-muted/40 flex flex-col gap-1 rounded-md p-3 text-sm">
           <div className="flex items-center justify-between">
             <span>차감 포인트</span>
-            <span className="text-destructive font-bold">-{cost}P</span>
+            <PointAmount value={-cost} className="text-destructive font-bold" />
           </div>
           <div className="text-muted-foreground flex items-center justify-between text-xs">
             <span>차감 후 잔여</span>
-            <span>{point - cost}P</span>
+            <PointAmount value={point - cost} iconSize={14} />
           </div>
         </div>
 
@@ -140,7 +142,9 @@ export default function SongPromotionModal({
     <div className="flex flex-col gap-4 sm:max-w-md">
       <DialogHeader>
         <DialogTitle>곡 홍보하기</DialogTitle>
-        <DialogDescription>하루 15P로 전광판에 곡을 홍보할 수 있어요.</DialogDescription>
+        <DialogDescription>
+          하루 {PROMOTION_COST_PER_DAY}P로 전광판에 곡을 홍보할 수 있어요.
+        </DialogDescription>
       </DialogHeader>
 
       <div className="text-muted-foreground flex flex-col gap-0.5 rounded-md border p-3 text-sm">
@@ -182,8 +186,10 @@ export default function SongPromotionModal({
 
       <div className="bg-muted/40 flex items-center justify-between rounded-md p-3 text-sm">
         <span>필요 포인트</span>
-        <span className={`font-bold ${days > 0 && !canAfford ? 'text-destructive' : ''}`}>
-          {days > 0 ? `${cost}P` : '-'} / 보유 {point}P
+        <span
+          className={`flex items-center gap-1 font-bold ${days > 0 && !canAfford ? 'text-destructive' : ''}`}
+        >
+          {days > 0 ? <PointAmount value={cost} /> : '-'} / 보유 <PointAmount value={point} />
         </span>
       </div>
 

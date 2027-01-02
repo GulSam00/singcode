@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import SearchAutocomplete from '@/app/search/SearchAutocomplete';
+import PointAmount from '@/components/PointAmount';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -177,11 +178,11 @@ export default function ArtistVotePanel() {
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         <div className="flex min-h-0 flex-1 flex-col gap-3" inert={!isAuthenticated}>
           <div className="text-muted-foreground shrink-0 text-sm">
-            보유 포인트 <span className="text-foreground font-bold">{point}P</span>
+            보유 포인트 <PointAmount value={point} className="text-foreground font-bold" />
             {changedRows.length > 0 && (
               <span className={isOverPoint ? 'text-destructive' : ''}>
                 {' '}
-                → 저장 후 {remainingPoint}P
+                → 저장 후 <PointAmount value={remainingPoint} className="font-bold" />
               </span>
             )}
           </div>
@@ -282,8 +283,9 @@ export default function ArtistVotePanel() {
               {changedRows.map(row => (
                 <div key={row.artist} className="flex items-center justify-between gap-2 text-sm">
                   <ArtistName name={row.artist} artistKo={row.artistKo} className="flex-1" />
-                  <span className="text-muted-foreground shrink-0 tabular-nums">
-                    {row.savedAmount}P → {row.amount}P
+                  <span className="text-muted-foreground flex shrink-0 items-center gap-1">
+                    <PointAmount value={row.savedAmount} iconSize={14} /> →{' '}
+                    <PointAmount value={row.amount} iconSize={14} />
                   </span>
                 </div>
               ))}
@@ -291,7 +293,7 @@ export default function ArtistVotePanel() {
 
             <div className="flex items-center justify-between border-t pt-3 text-sm font-medium">
               <span>{spending >= 0 ? '차감 포인트' : '환불 포인트'}</span>
-              <span className="tabular-nums">{Math.abs(spending)}P</span>
+              <PointAmount value={Math.abs(spending)} />
             </div>
 
             <DialogFooter className="flex space-x-2">

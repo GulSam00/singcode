@@ -22,6 +22,14 @@ on:
         type: choice
         options: [preview, apply]
         default: preview
+      skip_same_title:
+        description: "plan에서 금영 제목이 TJ 제목과 같은 틀림 의심은 빼기 (manana 가수 잘림 오탐, 2027-01-01)"
+        type: boolean
+        default: true
+      kysing_interval_ms:
+        description: "plan이 kysing을 열 때 요청 간격(ms). manana 목록에 없는 번호만 연다. 2.5초에서도 막혀 30000 권장"
+        required: false
+        default: "30000"
       skip_ids:
         description: "apply에서 뺄 곡 id (쉼표로 구분). fix-plan.tsv를 보고 동의하지 않는 줄"
         required: false
@@ -76,6 +84,8 @@ jobs:
         env:
           KY_FIX_STEP: ${{ inputs.step }}
           KY_FIX_SKIP_IDS: ${{ inputs.skip_ids }}
+          KY_FIX_SKIP_SAME_TITLE: ${{ inputs.skip_same_title }}
+          KY_MIN_INTERVAL_MS: ${{ inputs.kysing_interval_ms }}
           KY_FIX_MAX_MINUTES: ${{ inputs.max_minutes }}
         run: pnpm run ky-fix
 

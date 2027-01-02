@@ -30,6 +30,8 @@ pnpm trans-jpn         # 일본곡 제목/아티스트 한국어 번역 (TRANS_J
 pnpm ig-recent-images  # 지난 한 주(일~토) TJ 신곡으로 인스타그램용 TJ·KY 이미지 생성 (IG_POST_DATE로 게시일 지정, 신곡이 없으면 건너뜀)
 pnpm ig-chart-images   # 수요일 게시용: 직전 일~토 TJ 인기곡 순위로 장르별 1~10위 이미지 한 장씩 생성 (IG_CHART_GENRES)
 pnpm ig-chart-publish  # 인기곡 이미지를 Buffer 캐러셀 하나로 게시 (IG_PUBLISH_MODE, ig-publish와 같은 모드)
+pnpm ig-artist-images  # 지난달 이달의 아티스트(확정 1위)로 인스타 결과 이미지 한 장 생성 (IG_ARTIST_MONTH=YYYY-MM)
+pnpm ig-artist-publish # 그 이미지를 Buffer로 게시, queue면 게시 달 1일 18:00 KST로 예약 (IG_PUBLISH_MODE)
 pnpm ig-publish        # 만든 이미지를 Buffer로 인스타그램에 게시 (IG_PUBLISH_MODE=preview|draft|queue|now, 기본 preview)
 pnpm test              # vitest 실행
 pnpm lint              # ESLint
@@ -210,6 +212,9 @@ fixKyNumbers.ts
   └─ fix-log.tsv → planKyRevert()                 # 지금 값이 수정 때 넣은 값인 곡만 옛 번호로
 ```
 
+- plan도 점검처럼 **manana 목록에 있는 번호는 manana 값으로 판정**하고, 없는 번호(YouTube 후보 등)만 kysing을 연다(`kysing_interval_ms` 기본 30000).
+- `KY_FIX_SKIP_SAME_TITLE`(워크플로 `skip_same_title`, 기본 켬): 금영 제목이 TJ 제목과 같은 틀림 의심은 plan에서 뺀다(`isSameTitleMismatch`).
+  2027-01-01 점검의 틀림 의심 835곡 중 약 350곡이 manana 가수 잘림("염따" → "염")으로 생긴 오탐이었다. 같은 제목·다른 가수 곡은 이 때문에 놓칠 수 있다.
 - 새 번호를 **계획 밖의 곡**이 가지고 있으면 보류한다. 보류가 되면 그 곡의 옛 번호가 안 비워지므로, 그 번호를 받으려던 곡도 보류로 번진다(고정점까지 반복).
 - plan은 틀림 의심 곡끼리 가진 번호를 "풀릴 수 있는 번호"로 보고 후보로 확인한다(뒤바뀐 번호를 찾기 위해). 실제로 풀리는지는 apply가 정한다.
 - **비운 곡에 매주 크롤링이 같은 번호를 다시 넣지 않는 이유**: 매주 크롤링도 kysing에서 같은 곡으로 확인된 번호만 저장하고, 비운 곡은 invalid_ky_songs에 들어가
@@ -466,6 +471,29 @@ publishInstagramChartToBuffer.ts (pnpm ig-chart-publish)
 - 줄 높이(`ROW_HEIGHT` 101)는 10줄이 꼭 맞는 값이라 집계 기간 소제목을 넣지 않는다(2026-12-28 사용자 요청). 기간은 캡션이 맡을 자리다.
 - **KY 번호는 DB에 빠진 곡이 많다.** 2026-12-20~26 실측: POP 10곡 중 7곡, JPOP 4곡이 `num_ky` 없음(공개 금영 검색에는 있는 곡들). 이미지는 DB 값만 쓴다.
 - 한 장르가 실패해도 나머지는 만들고 exit code 1로 끝난다(그러면 워크플로가 게시 단계로 가지 않는다).
+
+**인스타그램 이달의 아티스트** (`cron/makeInstagramArtistImage.ts` + `cron/publishInstagramArtistToBuffer.ts`)
+
+```
+publish_instagram_artist.yml (workflow_run: Finalize Artist of the Month 성공 직후)
+  └─ makeInstagramArtistImage.ts (pnpm ig-artist-images)
+       └─ resolveArtistPostPlan()   # instagram/artistOfMonth.ts — 지난달, 게시 달 1일 18:00 KST
+       └─ getArtistOfMonthDB()      # monthly_artist_rankings rank 1 + artists(name_ko, image_url)
+       └─ prepareArtistPhoto()      # 사진을 티켓 칸(710x560의 2배)으로 잘라 JPEG data URI
+       └─ renderArtistSlideJpeg()   # instagram/renderArtistSlide.ts — 라임 배경 + 기운 티켓(시안 B)
+       └─ out/instagram-artist/YYYY-MM/artist-YYYY-MM.jpg + artist-manifest.json
+  └─ publishInstagramArtistToBuffer.ts (pnpm ig-artist-publish)
+       └─ buildArtistCaption()      # 첫 줄 "🏆 이달의 아티스트 | 2026년 12월"이 중복 판별 기준
+       └─ publishDrafts()           # PublishDraft.dueAt → planPostSchedule()
+```
+
+- **매달 1일 18:00 KST에 지난달 1위를 올린다**(2027-01-01 사용자 결정). 디자인은 시안 B(라임 티켓)이고 "투표 1위 · N P"·"우승 N회" 문구는 없다(2027-01-01 사용자 요청). 제목은 `2026년 12월 / 이달의 아티스트` 두 줄.
+- 시각은 cron이 아니라 **Buffer 예약(`customScheduled` + dueAt)** 으로 맞춘다. 확정 워크플로가 6~7시간 늦게 돌아도 1일 18시 전이면 그 시각에 올라간다. 18시가 지난 뒤에 돌면 바로 올리고 `::warning::`을 남긴다(`planPostSchedule`, 단위 테스트).
+- 확정 워크플로가 매일 돌아서 이 워크플로도 매일 깨어나지만, 이미지는 **1~3일(KST)에만** 만든다(`IG_ENFORCE_WINDOW`, `isArtistPostingWindow`). 1일 실행을 놓쳐도 2·3일에 따라잡고, 중복 판별(최근 4일)이 이미 올린 달을 건너뛴다. 확정이 실패한 날(conclusion ≠ success)은 돌지 않는다.
+- 자동 실행 모드는 저장소 변수 `IG_ARTIST_PUBLISH_MODE`(없으면 **queue**)다. 신곡·인기곡과 달리 기본이 queue인 건 시각이 정해진 게시물이라 초안으로 두면 18시에 못 올라가기 때문이다. 먼저 보려면 변수를 `draft`로 둔다.
+- 사진은 `artists.image_url`(확정 워크플로 마지막 단계가 시상대 사진을 채운다)을 받아 쓴다. 없거나 못 받으면 잉크 바탕에 이름 첫 글자로 그리고 경고만 남긴다.
+- 캡션은 원어를 병기하지 않는다(괄호 뒤 조사가 어색하다). 조사는 한글 받침으로 고르고, 영문으로 끝나면 "입니다"(`withCopula`). 해시태그는 `#이달의아티스트` + 이름(한국어·원어) + `#노래방 #싱코드`로 5개 이내.
+- 2026년 12월분은 루틴이 생기기 전이라 사용자가 Buffer에 직접 올렸다(2027-01-01).
 
 **Buffer 게시** (`cron/publishInstagramToBuffer.ts`, `instagram/buffer.ts`, `instagram/bufferPublish.ts`, `instagram/caption.ts`)
 

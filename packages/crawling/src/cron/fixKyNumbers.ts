@@ -2,12 +2,14 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { join } from 'node:path';
 import puppeteer from 'puppeteer';
 
+import { fetchKySong } from '@/crawling/isValidKYExistNumber';
 import { OUTCOME_LABEL, resolveJudge, toTsv } from '@/crawling/kyFinderDeps';
 import {
   type KyFindOutcome,
   type KyNumberOwner,
   describeChecks,
   findKyNumber,
+  mananaLookup,
 } from '@/crawling/kyNumberFinder';
 import { searchKyYoutube } from '@/crawling/youtubeKySearch';
 import { deleteInvalidKYSongDB, deleteVerifyKySongDB } from '@/supabase/deleteDB';
@@ -22,6 +24,7 @@ import {
   FIX_PLAN_HEADER,
   type KyAuditMismatch,
   type KyFixFinding,
+  isSameTitleMismatch,
   parseFixLogRows,
   parseFixPlanRows,
   parseTsvBody,
@@ -50,6 +53,8 @@ import { normalizeInvisible } from '@/utils/normalizeInvisible';
  *   num_ky unique 제약 때문에 바꿀 곡의 옛 번호를 모두 먼저 비우고 새 번호를 넣는다(서로 뒤바뀐 번호 대응).
  *   새 번호를 계획 밖의 곡이 가지고 있으면 보류한다. DB 작업 하나마다 fix-log.tsv에 바꾸기 전·후 번호를 남긴다.
  *   비운 곡은 invalid_ky_songs에 기록하고 verify_ky_songs에서 뺀다(아래 "다시 넣지 않게" 참고).
+ *   KY_FIX_SKIP_SAME_TITLE=true  금영 제목이 TJ 제목과 같은 틀림 의심은 plan에서 뺀다(manana 가수 잘림 오탐, isSameTitleMismatch)
+ *   번호의 금영 제목·가수는 manana 목록에 있으면 그 값으로, 없으면(YouTube 후보 등) kysing으로 본다(점검과 같은 manana 판정, 2026-12-30 sham 결정).
  *   KY_FIX_SKIP_IDS=id1,id2  계획에서 빼고 싶은 곡(사람이 보고 동의하지 않는 줄)
  *
  * KY_FIX_STEP=revert (DB 수정)
@@ -79,6 +84,7 @@ type FixStep = 'plan' | 'apply' | 'revert' | 'fill' | 'fill-revert';
 const STEP = (process.env.KY_FIX_STEP || 'plan') as FixStep;
 const AUDIT_DIR = process.env.KY_FIX_AUDIT_DIR || 'out/ky-audit';
 const OUT_DIR = process.env.KY_FIX_OUT_DIR || 'out/ky-fix';
+const SKIP_SAME_TITLE = process.env.KY_FIX_SKIP_SAME_TITLE === 'true';
 const MAX_MINUTES = readPositiveIntEnv(process.env.KY_FIX_MAX_MINUTES, 120);
 const YOUTUBE_RESULTS = readPositiveIntEnv(process.env.KY_YOUTUBE_RESULTS, 5);
 const SKIP_IDS = new Set(
@@ -121,7 +127,15 @@ const findingOf = (outcome: KyFindOutcome): KyFixFinding => {
 // ── plan ─────────────────────────────────────────────────────────
 
 const runPlan = async () => {
-  const mismatches = pickAuditMismatches(readTsvRows(join(AUDIT_DIR, 'results.tsv')));
+  const allMismatches = pickAuditMismatches(readTsvRows(join(AUDIT_DIR, 'results.tsv')));
+  const mismatches = SKIP_SAME_TITLE
+    ? allMismatches.filter(m => !isSameTitleMismatch(m))
+    : allMismatches;
+  if (SKIP_SAME_TITLE) {
+    console.log(
+      `✂️ 제목이 같은 틀림 의심 ${allMismatches.length - mismatches.length}곡은 뺀다(가수 잘림 오탐)`,
+    );
+  }
   const done = existsSync(PLAN_DONE_FILE)
     ? new Set(readFileSync(PLAN_DONE_FILE, 'utf8').split('\n').filter(Boolean))
     : new Set<string>();
@@ -178,6 +192,8 @@ const runPlan = async () => {
           findOwners,
           planned,
           exclude: new Set([m.oldNo]),
+          lookupKy: async no =>
+            catalog.byNumber.has(no) ? mananaLookup(catalog, no, target) : fetchKySong(page, no),
           youtube: t =>
             searchKyYoutube(
               page,

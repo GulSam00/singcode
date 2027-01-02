@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-reac
 import Link from 'next/link';
 import { useState } from 'react';
 
+import PointIcon, { POINT_ICON_BASELINE_CLASS } from '@/components/PointIcon';
 import StaticLoading from '@/components/StaticLoading';
 import { Button } from '@/components/ui/button';
 import { HALL_OF_FAME_SIZE } from '@/constants/hallOfFame';
@@ -12,7 +13,6 @@ import { HallOfFameItem, HallOfFameWinner } from '@/types/artistVote';
 import { cn } from '@/utils/cn';
 
 import FacetedStar from '../FacetedStar';
-import PointIcon from '../PointIcon';
 
 import { getWinnerYears, toDisplayName } from './hallOfFame';
 
@@ -88,7 +88,7 @@ interface StatProps {
   totalVotes: number;
 }
 
-/** "★ 2  P 70" — 별과 포인트를 숫자 하나씩으로 적는다. 개수만큼 별을 늘어놓지 않는다. */
+/** "★ 2  70 P" — 별과 포인트를 숫자 하나씩으로 적는다. 개수만큼 별을 늘어놓지 않는다. */
 function Stat({ wins, totalVotes }: StatProps) {
   return (
     <span className="flex shrink-0 items-center gap-1.5 text-sm font-black tabular-nums">
@@ -97,11 +97,12 @@ function Stat({ wins, totalVotes }: StatProps) {
         <span>{wins}</span>
       </span>
       <span
-        className={cn('flex items-center justify-end gap-1', POINTS_COLUMN)}
+        className={cn('flex items-baseline justify-end gap-1', POINTS_COLUMN)}
         aria-label={`누적 ${totalVotes}포인트`}
       >
-        <PointIcon size={STAT_ICON_SIZE} />
         <span>{totalVotes}</span>
+        {/* 동전은 숫자 기준선에 맞춘다(POINT_ICON_BASELINE_CLASS 설명 참고). */}
+        <PointIcon size={STAT_ICON_SIZE} className={POINT_ICON_BASELINE_CLASS} />
       </span>
     </span>
   );
