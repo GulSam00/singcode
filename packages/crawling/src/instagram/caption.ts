@@ -64,9 +64,12 @@ export const buildStoryHeadline = ({
   return `${EDITION_PREFIX[edition]}노래방 ${subject} | ${formatPeriodTitle(period.from, period.to)}`;
 };
 
-/** 번역 표기가 원어와 다를 때만 괄호로 덧붙인다. "Lemon"처럼 그대로인 번역은 붙이지 않는다. */
-const withKorean = (original: string, korean?: string | null): string =>
-  korean && korean !== original ? `${original} (${korean})` : original;
+/**
+ * 번역된 일본곡은 한국어 표기만 쓰고 원어를 괄호로 덧붙이지 않는다(2027-01-02 사용자 결정).
+ * 번역이 없거나 빈 값이면 원어를 그대로 쓴다.
+ */
+const koreanOrOriginal = (original: string, korean?: string | null): string =>
+  korean?.trim() ? korean : original;
 
 /** 캡션 곡 줄에 필요한 값. 신곡(InstaSong)과 인기곡(ChartSong)이 같은 모양으로 쓴다. */
 export interface CaptionSong {
@@ -129,14 +132,17 @@ const trimNumber = (value: CaptionSong['num_tj']): string =>
   value == null ? '' : String(value).trim();
 
 /**
- * 곡 한 줄: "제목 - 가수 · TJ 11111 / KY 22222". 번역된 일본곡은 바뀐 항목 뒤에 한국어 표기를 괄호로 붙인다.
- * 원어를 앞에 두는 이유는 인스타 검색이 캡션 원문을 잡기 때문이다. 두 번호를 함께 써서 어느 노래방이든 이 줄로 찾게 한다.
+ * 곡 한 줄: "제목 - 가수 · TJ 11111 / KY 22222". 번역된 일본곡은 제목·가수를 한국어 표기로만 쓴다.
+ * 두 번호를 함께 써서 어느 노래방이든 이 줄로 찾게 한다.
  * 없는 번호는 "KY -"로 남기지 않고 통째로 뺀다(2026-12-30 사용자 결정, 이미지는 칸이 있어 "-"로 둔다).
  */
 export const formatSongLine = (song: CaptionSong, options: SongLineOptions = {}): string => {
   const clean = (text: string) => (options.stripTieIn ? stripTieIn(text) : text);
-  const title = withKorean(clean(song.title), song.title_ko ? clean(song.title_ko) : song.title_ko);
-  const artist = withKorean(song.artist, song.artist_ko);
+  const title = koreanOrOriginal(
+    clean(song.title),
+    song.title_ko ? clean(song.title_ko) : song.title_ko,
+  );
+  const artist = koreanOrOriginal(song.artist, song.artist_ko);
   const numbers = [
     ['TJ', trimNumber(song.num_tj)],
     ['KY', trimNumber(song.num_ky)],

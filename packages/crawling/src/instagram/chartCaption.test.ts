@@ -45,7 +45,7 @@ describe('buildChartCaptionHeadline', () => {
 });
 
 describe('formatChartSongLine', () => {
-  it('순위·원어(한국어)·TJ·KY 번호를 한 줄에 쓴다', () => {
+  it('순위·한국어 표기·TJ·KY 번호를 한 줄에 쓴다', () => {
     const line = formatChartSongLine(
       song(1, {
         title: '晩餐歌',
@@ -56,7 +56,7 @@ describe('formatChartSongLine', () => {
         num_ky: '57828',
       }),
     );
-    expect(line).toBe('1. 晩餐歌 (만찬가) - tuki. (츠키) · TJ 52788 / KY 57828');
+    expect(line).toBe('1. 만찬가 - 츠키 · TJ 52788 / KY 57828');
   });
 
   it('번역이 원문과 같으면 괄호를 붙이지 않고, KY가 없으면 KY를 뺀다', () => {

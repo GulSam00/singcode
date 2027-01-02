@@ -57,17 +57,17 @@ describe('formatSongLine', () => {
     expect(formatSongLine(song(3, { num_tj: ' ', num_ky: '' }))).toBe('노래3 - 가수3');
   });
 
-  it('번역된 일본곡은 바뀐 항목 뒤에만 한국어 표기를 붙인다', () => {
+  it('번역된 일본곡은 원어 없이 한국어 표기만 쓴다', () => {
     const jp = song(2, {
       title: 'Lemon',
       artist: '米津玄師',
       title_ko: 'Lemon',
       artist_ko: '요네즈 켄시',
     });
-    expect(formatSongLine(jp)).toBe('Lemon - 米津玄師 (요네즈 켄시) · TJ 90002');
+    expect(formatSongLine(jp)).toBe('Lemon - 요네즈 켄시 · TJ 90002');
 
     const idol = song(3, { title: 'アイドル', artist: 'YOASOBI', title_ko: '아이돌' });
-    expect(formatSongLine(idol)).toBe('アイドル (아이돌) - YOASOBI · TJ 90003');
+    expect(formatSongLine(idol)).toBe('아이돌 - YOASOBI · TJ 90003');
   });
 });
 
@@ -157,7 +157,7 @@ describe('buildCaption 본문', () => {
     });
     const caption = buildCaption(input({ kind: 'jpop', total: 1, slides: [[jp]] }));
     expect(caption).toContain('지난주 노래방에 J-POP 1곡이 새로 들어왔어요.');
-    expect(caption).toContain('ベテルギウス (베텔기우스) - 優里 (유우리) · TJ 90001');
+    expect(caption).toContain('베텔기우스 - 유우리 · TJ 90001');
     expect(caption).not.toContain('OST');
   });
 
