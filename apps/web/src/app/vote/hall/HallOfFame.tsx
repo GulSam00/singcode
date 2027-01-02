@@ -4,7 +4,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-reac
 import Link from 'next/link';
 import { useState } from 'react';
 
-import PointIcon from '@/components/PointIcon';
+import PointIcon, { POINT_ICON_BASELINE_CLASS } from '@/components/PointIcon';
 import StaticLoading from '@/components/StaticLoading';
 import { Button } from '@/components/ui/button';
 import { HALL_OF_FAME_SIZE } from '@/constants/hallOfFame';
@@ -97,12 +97,12 @@ function Stat({ wins, totalVotes }: StatProps) {
         <span>{wins}</span>
       </span>
       <span
-        className={cn('flex items-center justify-end gap-1', POINTS_COLUMN)}
+        className={cn('flex items-baseline justify-end gap-1', POINTS_COLUMN)}
         aria-label={`누적 ${totalVotes}포인트`}
       >
         <span>{totalVotes}</span>
-        {/* 숫자 잉크가 줄 상자 가운데보다 위에 있어 PointAmount와 같은 만큼 올린다. */}
-        <PointIcon size={STAT_ICON_SIZE} className="-translate-y-[0.07em]" />
+        {/* 동전은 숫자 기준선에 맞춘다(POINT_ICON_BASELINE_CLASS 설명 참고). */}
+        <PointIcon size={STAT_ICON_SIZE} className={POINT_ICON_BASELINE_CLASS} />
       </span>
     </span>
   );

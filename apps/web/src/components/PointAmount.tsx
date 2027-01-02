@@ -1,6 +1,6 @@
 import { cn } from '@/utils/cn';
 
-import PointIcon from './PointIcon';
+import PointIcon, { POINT_ICON_BASELINE_CLASS } from './PointIcon';
 
 interface PointAmountProps {
   value: number;
@@ -27,12 +27,10 @@ export default function PointAmount({
   const label = `${sign}${value.toLocaleString('ko-KR')}`;
 
   return (
-    <span className={cn('inline-flex items-center gap-1 align-middle tabular-nums', className)}>
+    <span className={cn('inline-flex items-baseline gap-1 tabular-nums', className)}>
       <span>{label}</span>
-      {/* items-center는 글자 줄 상자의 가운데에 맞춘다. 그런데 숫자는 아래로 내려가는 획(descender)이 없어
-          잉크가 줄 상자 가운데보다 약 0.07em 위에 있다(text-sm에서 실측 1~1.5px). 그만큼 동전을 올려
-          눈에 보이는 숫자 가운데와 맞춘다. em 단위라 글자 크기가 바뀌어도 비율이 유지된다. */}
-      <PointIcon size={iconSize} className="-translate-y-[0.07em]" />
+      {/* 동전은 숫자 기준선에 맞춘다(POINT_ICON_BASELINE_CLASS 설명 참고). */}
+      <PointIcon size={iconSize} className={POINT_ICON_BASELINE_CLASS} />
       <span className="sr-only">포인트</span>
     </span>
   );

@@ -83,6 +83,7 @@ export default function ArtistOfMonthTab() {
           <ArtistOfMonthCard
             onSelect={winner => setSelectedMonth(winner.month)}
             actionLabel="결과 보기"
+            size="compact"
           />
 
           {/* 투표하기 전에 판세부터 본다. 비로그인도 볼 수 있어야 해서 패널(로그인 덮개) 바깥에 둔다. */}

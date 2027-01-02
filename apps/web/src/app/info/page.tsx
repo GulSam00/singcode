@@ -4,7 +4,7 @@ import { Flag, Folder, History, Megaphone, Star } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import HelpPopover from '@/components/HelpPopover';
-import PointIcon from '@/components/PointIcon';
+import PointIcon, { POINT_ICON_BASELINE_CLASS } from '@/components/PointIcon';
 import CountUp from '@/components/reactBits/CountUp';
 import GradientText from '@/components/reactBits/GradientText';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -57,12 +57,15 @@ export default function LibraryPage() {
         <h1 className="text-2xl font-bold">내 정보</h1>
 
         <div className="flex items-center gap-1.5 text-2xl font-bold">
-          <GradientText className="text-2xl" colors={['#FFD700', '#FFA000', '#E65100']}>
-            <CountUp to={point} duration={0.2} />
-          </GradientText>
-          {/* GradientText 줄 상자 기준으로는 숫자 잉크가 약 1px 위에 있어 그만큼 올린다(실측). */}
-          <PointIcon size={24} className="-translate-y-px" />
-          <span className="sr-only">포인트</span>
+          {/* 숫자와 동전만 기준선으로 묶는다. 물음표 버튼은 바깥 items-center를 따른다. */}
+          <span className="flex items-baseline gap-1.5">
+            <GradientText className="text-2xl" colors={['#FFD700', '#FFA000', '#E65100']}>
+              <CountUp to={point} duration={0.2} />
+            </GradientText>
+            {/* 동전은 숫자 기준선에 맞춘다(POINT_ICON_BASELINE_CLASS 설명 참고). */}
+            <PointIcon size={24} className={POINT_ICON_BASELINE_CLASS} />
+            <span className="sr-only">포인트</span>
+          </span>
 
           {/* 화면 오른쪽 끝이라 말풍선을 오른쪽에 맞춰야 잘리지 않는다. */}
           <HelpPopover
