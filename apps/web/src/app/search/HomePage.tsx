@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useInView } from 'react-intersection-observer';
 import { toast } from 'sonner';
 
+import ArtistOfMonthCard from '@/components/ArtistOfMonthCard';
 import AddFolderModal from '@/components/songCard/AddFolderModal';
 import ExpandableSongCard from '@/components/songCard/ExpandableSongCard';
 import { Button } from '@/components/ui/button';
@@ -16,10 +17,10 @@ import useSaveSongModal from '@/hooks/useSaveSongModal';
 import useSearchSong from '@/hooks/useSearchSong';
 import useSearchTourController from '@/hooks/useSearchTourController';
 import useGuestToSingStore from '@/stores/useGuestToSingStore';
+import { CurrentArtistOfMonth } from '@/types/artistVote';
 import { SearchSong, SearchType } from '@/types/song';
 import { cn } from '@/utils/cn';
 
-import ArtistOfMonthCard from './ArtistOfMonthCard';
 import JpnArtistList from './JpnArtistList';
 import NumberKeypad from './NumberKeypad';
 import PopularSearchHistory from './PopularSearchHistory';
@@ -173,7 +174,7 @@ export default function SearchPage() {
 
   // 검색어 칩과 달리 바로 검색까지 한다 — 카드의 화살표가 "노래 보러 가기"라서다.
   // 지금 탭이 제목이어도 가수 탭으로 옮겨 검색해야 그 아티스트의 곡만 나온다.
-  const handleArtistOfMonthSelect = (artist: string) => {
+  const handleArtistOfMonthSelect = ({ artist }: CurrentArtistOfMonth) => {
     handleSearch(artist, 'artist');
   };
 
@@ -423,7 +424,10 @@ export default function SearchPage() {
             </div>
 
             <div className="flex h-full flex-col justify-center gap-2">
-              <ArtistOfMonthCard onSelect={handleArtistOfMonthSelect} />
+              <ArtistOfMonthCard
+                onSelect={handleArtistOfMonthSelect}
+                actionLabel="노래 보러 가기"
+              />
               <SearchHistory onHistoryClick={handleHistoryClick} />
               <PopularSearchHistory onHistoryClick={handleHistoryClick} />
             </div>

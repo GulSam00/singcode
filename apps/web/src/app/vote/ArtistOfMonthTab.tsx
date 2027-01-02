@@ -1,16 +1,16 @@
 'use client';
 
-import { ChartPie, Construction, List, Loader2, TriangleAlert, Trophy } from 'lucide-react';
-import Link from 'next/link';
+import { ChartPie, Construction, List, Loader2, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
+import ArtistOfMonthCard from '@/components/ArtistOfMonthCard';
 import MonthSelector from '@/components/MonthSelector';
 import StaticLoading from '@/components/StaticLoading';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useArtistRankingsQuery } from '@/queries/artistVoteQuery';
 import { cn } from '@/utils/cn';
-import { getCurrentMonthFirstDayKST, getPrevMonthFirstDayKST, shiftMonth } from '@/utils/kst';
+import { getCurrentMonthFirstDayKST, shiftMonth } from '@/utils/kst';
 
 import ArtistRankingBoard from './ArtistRankingBoard';
 import ArtistRankingChart from './ArtistRankingChart';
@@ -18,21 +18,20 @@ import ArtistVoteLiveTiles from './ArtistVoteLiveTiles';
 import ArtistVotePanel from './ArtistVotePanel';
 
 export default function ArtistOfMonthTab() {
-  // 탭에 들어오면 확정된 순위부터 보여준다. 이번 달은 집계 전이라 순위가 없어서,
-  // 이번 달을 기본으로 두면 결과를 보러 온 사람이 매번 이전 달로 한 번 더 이동해야 했다.
-  // 어느 달까지 확정됐는지는 서버만 아니까, 처음에는 달을 지정하지 않고 서버가 고른 달(가장 최근
-  // 확정 월 = 보통 직전 달)을 따른다. 사용자가 월을 고르면 그때부터 그 값이 주인이 된다.
-  const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
+  // 들어오면 투표가 진행 중인 이번 달부터 보여준다. 지난 결과는 위쪽 "지난달의 아티스트" 카드나
+  // 월 선택기로 찾아간다. 예전에는 가장 최근 확정 월을 기본으로 뒀는데, 그러면 투표하러 온 사람이
+  // 매번 다음 달로 한 번 더 넘겨야 했고 투표 화면이 눈에 잘 띄지 않았다.
+  // 이번 달 조회는 서버가 결과를 비워 availableMonths만 돌려주므로(rankings 라우트) 비용이 작다.
+  const [selectedMonth, setSelectedMonth] = useState<string>(getCurrentMonthFirstDayKST);
   // 같은 순위 데이터를 순위표로 볼지, 득표 비중 파이로 볼지 고르는 스위치
   const [view, setView] = useState<'list' | 'chart'>('list');
 
-  const { data, isPending, isError, isPlaceholderData, refetch } = useArtistRankingsQuery(
-    selectedMonth ?? undefined,
-  );
+  const { data, isPending, isError, isPlaceholderData, refetch } =
+    useArtistRankingsQuery(selectedMonth);
 
+  // 자정(KST)을 넘겨 화면을 켜 둔 경우에도 "이번 달" 판정은 렌더 시점 기준으로 다시 계산한다.
   const currentMonth = getCurrentMonthFirstDayKST();
-  // 응답 전에도 월 선택기에 쓸 값이 있어야 해서 직전 달로 받쳐 둔다.
-  const month = selectedMonth ?? data?.month ?? getPrevMonthFirstDayKST();
+  const month = selectedMonth;
   // 이번 달은 아직 집계 전이라 순위 대신 내 투표를 편집하는 화면을 보여준다.
   const isVotingMonth = month === currentMonth;
 
@@ -79,6 +78,13 @@ export default function ArtistOfMonthTab() {
 
       {isVotingMonth ? (
         <>
+          {/* 지난달 1위. 누르면 그달 확정 결과로 넘어간다 — 결과를 보러 온 사람의 입구다.
+              확정된 달이 아직 없으면 카드가 스스로 숨는다. */}
+          <ArtistOfMonthCard
+            onSelect={winner => setSelectedMonth(winner.month)}
+            actionLabel="결과 보기"
+          />
+
           {/* 투표하기 전에 판세부터 본다. 비로그인도 볼 수 있어야 해서 패널(로그인 덮개) 바깥에 둔다. */}
           <ArtistVoteLiveTiles className="shrink-0" />
           <ArtistVotePanel />
@@ -91,14 +97,6 @@ export default function ArtistOfMonthTab() {
                   월 선택기의 다음 달 버튼으로도 갈 수 있지만 그건 눈에 잘 띄지 않는다. */}
               <Button size="sm" variant="outline" onClick={() => setSelectedMonth(currentMonth)}>
                 투표하러 가기
-              </Button>
-
-              {/* 달마다의 결과를 넘겨 보다가 역대 기록 전체로 건너가는 입구 */}
-              <Button asChild size="sm" variant="outline">
-                <Link href="/vote/hall">
-                  <Trophy className="size-4 text-amber-500" />
-                  명예의 전당
-                </Link>
               </Button>
 
               <div className="bg-muted flex items-center gap-0.5 rounded-md p-0.5">

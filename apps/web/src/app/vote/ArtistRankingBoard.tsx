@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import PointAmount from '@/components/PointAmount';
 import { ArtistRankingItem } from '@/types/artistVote';
 import { cn } from '@/utils/cn';
 import { formatVoteShare } from '@/utils/formatVoteShare';
@@ -82,12 +83,22 @@ function WinnerPoster({ item, month }: WinnerPosterProps) {
 
         <div className="mt-3 flex flex-wrap gap-1.5">
           <StatChip>
-            <strong className="text-amber-300 tabular-nums">{item.totalVotes}P</strong> 득표
+            <PointAmount
+              value={item.totalVotes}
+              iconSize={14}
+              className="font-bold text-amber-300"
+            />{' '}
+            득표
           </StatChip>
           {item.topVoterNickname && (
             <StatChip>
               최다 투표 {item.topVoterNickname}
-              {item.topVoterAmount !== null && ` ${item.topVoterAmount}P`}
+              {item.topVoterAmount !== null && (
+                <>
+                  {' '}
+                  <PointAmount value={item.topVoterAmount} iconSize={14} />
+                </>
+              )}
             </StatChip>
           )}
           {item.wins.length > 1 && (
@@ -163,7 +174,7 @@ function BarRow({ item, total, maxVotes }: BarRowProps) {
       </span>
 
       <span className="text-muted-foreground shrink-0 text-right text-xs tabular-nums">
-        <span className="block">{item.totalVotes}P</span>
+        <PointAmount value={item.totalVotes} iconSize={12} className="flex justify-end" />
         <span className="block">{formatVoteShare(item.totalVotes, total)}</span>
       </span>
     </div>

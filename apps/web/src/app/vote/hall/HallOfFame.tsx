@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-reac
 import Link from 'next/link';
 import { useState } from 'react';
 
+import PointIcon from '@/components/PointIcon';
 import StaticLoading from '@/components/StaticLoading';
 import { Button } from '@/components/ui/button';
 import { HALL_OF_FAME_SIZE } from '@/constants/hallOfFame';
@@ -12,7 +13,6 @@ import { HallOfFameItem, HallOfFameWinner } from '@/types/artistVote';
 import { cn } from '@/utils/cn';
 
 import FacetedStar from '../FacetedStar';
-import PointIcon from '../PointIcon';
 
 import { getWinnerYears, toDisplayName } from './hallOfFame';
 

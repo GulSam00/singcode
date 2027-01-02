@@ -1,11 +1,14 @@
 'use client';
 
-import { CircleDollarSign, Flag, Folder, History, Megaphone, Star } from 'lucide-react';
+import { Flag, Folder, History, Megaphone, Star } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
+import HelpPopover from '@/components/HelpPopover';
+import PointIcon from '@/components/PointIcon';
 import CountUp from '@/components/reactBits/CountUp';
 import GradientText from '@/components/reactBits/GradientText';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { CHECK_IN_REWARD, PROMOTION_COST_PER_DAY } from '@/constants/point';
 import { useUserQuery } from '@/queries/userQuery';
 
 const menuItems = [
@@ -53,12 +56,33 @@ export default function LibraryPage() {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">내 정보</h1>
 
-        <div className="flex items-center gap-1 text-2xl font-bold text-[#FFC300]">
-          <CircleDollarSign />
+        <div className="flex items-center gap-1.5 text-2xl font-bold">
+          <PointIcon size={24} />
 
           <GradientText className="text-2xl" colors={['#FFD700', '#FFA000', '#E65100']}>
             <CountUp to={point} duration={0.2} />
           </GradientText>
+          <span className="sr-only">포인트</span>
+
+          {/* 화면 오른쪽 끝이라 말풍선을 오른쪽에 맞춰야 잘리지 않는다. */}
+          <HelpPopover
+            label="포인트 모으는 방법 보기"
+            title="포인트는 어떻게 모으나요?"
+            align="end"
+          >
+            <p>
+              <strong className="text-foreground">출석 체크</strong> · 로그인한 채로 앱에 들어오면
+              하루 한 번 {CHECK_IN_REWARD}P가 자동으로 쌓여요.
+            </p>
+            <p>
+              <strong className="text-foreground">수정 요청</strong> · 곡 정보 수정 요청이 승인되면
+              보상 포인트를 드려요.
+            </p>
+            <p className="border-t pt-1.5">
+              모은 포인트는 이달의 아티스트 투표와 곡 홍보(하루 {PROMOTION_COST_PER_DAY}P)에 쓸 수
+              있어요. 투표를 줄이거나 시작 전인 홍보를 취소하면 돌려받아요.
+            </p>
+          </HelpPopover>
         </div>
       </div>
 
